@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Bell, Receipt, ShoppingCart, Minus, Plus, Settings, X, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { categories, products, brl, type Product } from "@/lib/mock";
 import { useStore, tableItems, tableTotal, lineTotal } from "@/lib/store";
 import { novoPedidoId, useAcoesSalao, useSalao } from "@/lib/salao";
+import { entrarTelaCheia } from "@/lib/tela-cheia";
 import { registrarErro } from "@/lib/logger";
 import { conferirSenhaAdmin } from "@/server/admin.functions";
 
@@ -39,6 +40,12 @@ function Kiosk() {
   const [pickQty, setPickQty] = useState(1);
   const [step, setStep] = useState<null | "confirm" | "more">(null);
   const nav = useNavigate();
+
+  // Tablet de mesa: no primeiro toque do cliente, esconde a barra do navegador.
+  useEffect(() => {
+    window.addEventListener("pointerdown", entrarTelaCheia, { once: true });
+    return () => window.removeEventListener("pointerdown", entrarTelaCheia);
+  }, []);
 
   if (!table) {
     return (

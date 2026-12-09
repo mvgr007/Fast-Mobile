@@ -1,8 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { UserRound, Tablet, Settings } from "lucide-react";
+import { useEffect, useState } from "react";
+import { UserRound, Tablet, Settings, Maximize } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { obterStatusServidor } from "@/server/admin.functions";
+import { entrarTelaCheia, telaCheiaDisponivel } from "@/lib/tela-cheia";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,6 +22,9 @@ export const Route = createFileRoute("/")({
 
 function ModeChoice() {
   const config = useStore((s) => s.config);
+  // Só no navegador: no servidor não há document, e o ícone da tela inicial já abre sem barra.
+  const [podeTelaCheia, setPodeTelaCheia] = useState(false);
+  useEffect(() => setPodeTelaCheia(telaCheiaDisponivel()), []);
   const { data: status, isError } = useQuery({ queryKey: ["status-servidor"], queryFn: () => obterStatusServidor() });
   const rotulo = isError
     ? "Servidor FastMobile indisponível"
@@ -53,6 +58,9 @@ function ModeChoice() {
           <span className={`h-2 w-2 rounded-full ${isError ? "bg-destructive" : status?.modo === "fast" ? "bg-primary" : "bg-accent"}`} />
           {rotulo}
           <Link to="/config" className="ml-2 flex items-center gap-1 rounded-lg px-3 py-2 hover:bg-secondary"><Settings className="h-4 w-4" />Configurações</Link>
+          {podeTelaCheia && (
+            <button onClick={entrarTelaCheia} className="flex items-center gap-1 rounded-lg px-3 py-2 hover:bg-secondary"><Maximize className="h-4 w-4" />Tela cheia</button>
+          )}
         </div>
       </div>
     </div>
