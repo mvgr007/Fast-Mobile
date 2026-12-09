@@ -1,0 +1,84 @@
+// @vitest-environment node
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import {
+  atualizarTicket,
+  descartarCache,
+  enviarPedido,
+  fecharMesa,
+  obterSalao,
+  pedirConta,
+  reiniciarDemonstracao,
+} from "@/server/salao.server";
+
+let pasta: string;
+beforeAll(async () => {
+  pasta = await mkdtemp(path.join(os.tmpdir(), "fastmobile-salao-"));
+  process.env["FASTMOBILE_DATA_DIR"] = pasta;
+});
+afterAll(async () => {
+  delete process.env["FASTMOBILE_DATA_DIR"];
+  await rm(pasta, { recursive: true, force: true });
+});
+
+const burger = { productId: "p1", name: "X-Burger", qty: 2, unit: 28, addons: [], notes: "sem cebola" };
+const cerveja = { productId: "p12", name: "Cerveja 600ml", qty: 1, unit: 16, addons: [], notes: "" };
+
+describe("salão compartilhado", () => {
+  it("começa com as mesas de demonstração", async () => {
+    const s = await obterSalao();
+    expect(s.tables).toHaveLength(20);
+    expect(s.tables.find((t) => t.id === 3)?.status).toBe("ocupada");
+  });
+
+  it("separa o pedido por setor, ocupa a mesa e ignora reenvio do mesmo pedido", async () => {
+    const antes = await obterSalao();
+    const s = await enviarPedido("pedido-0001", 5, "Carlos", [burger, cerveja]);
+    const novos = s.tickets.filter((t) => t.tableId === 5);
+    expect(novos.map((t) => t.sector).sort()).toEqual(["bar", "cozinha"]);
+    expect(novos.every((t) => t.status === "novo" && t.waiter === "Carlos")).toBe(true);
+    expect(s.tables.find((t) => t.id === 5)).toMatchObject({ status: "ocupada", waiter: "Carlos" });
+    expect(s.versao).toBeGreaterThan(antes.versao);
+
+    const repetido = await enviarPedido("pedido-0001", 5, "Carlos", [burger, cerveja]);
+    expect(repetido.tickets.filter((t) => t.tableId === 5)).toHaveLength(2);
+    expect(repetido.versao).toBe(s.versao);
+  });
+
+  it("recusa produto fora do cardápio, mesa inexistente e pedido vazio", async () => {
+    await expect(enviarPedido("pedido-0002", 5, "Carlos", [{ ...burger, productId: "x" }])).rejects.toThrow(/cardápio/);
+    await expect(enviarPedido("pedido-0003", 99, "Carlos", [burger])).rejects.toThrow(/Mesa 99/);
+    await expect(enviarPedido("pedido-0004", 5, "Carlos", [])).rejects.toThrow(/sem itens|não tem itens/);
+  });
+
+  it("muda status na cozinha, pede conta e libera a mesa", async () => {
+    const ticket = (await obterSalao()).tickets.find((t) => t.tableId === 5)!;
+    expect((await atualizarTicket(ticket.id, "pronto")).tickets.find((t) => t.id === ticket.id)?.status).toBe("pronto");
+    expect((await pedirConta(5)).tables.find((t) => t.id === 5)?.status).toBe("conta");
+    const livre = await fecharMesa(5);
+    expect(livre.tables.find((t) => t.id === 5)).toEqual({ id: 5, status: "livre" });
+    expect(livre.tickets.some((t) => t.tableId === 5)).toBe(false);
+    await expect(atualizarTicket(ticket.id, "novo")).rejects.toThrow(/não encontrado/);
+  });
+
+  it("grava em data/salao.json e recarrega depois de reiniciar o servidor", async () => {
+    await enviarPedido("pedido-0005", 8, "Juliana", [cerveja]);
+    const versao = (await obterSalao()).versao;
+    descartarCache();
+    const recarregado = await obterSalao();
+    expect(recarregado.versao).toBe(versao);
+    expect(recarregado.tables.find((t) => t.id === 8)?.status).toBe("ocupada");
+    const arquivo = JSON.parse(await readFile(path.join(pasta, "salao.json"), "utf8"));
+    expect(arquivo.pedidosRecebidos).toContain("pedido-0005");
+  });
+
+  it("reinicia a demonstração mantendo a versão crescente", async () => {
+    const antes = (await obterSalao()).versao;
+    const s = await reiniciarDemonstracao();
+    expect(s.versao).toBe(antes + 1);
+    expect(s.tables.find((t) => t.id === 8)?.status).toBe("livre");
+  });
+});

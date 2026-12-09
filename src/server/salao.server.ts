@@ -1,0 +1,178 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { products } from "@/lib/mock";
+import type { LineItem, Salao, Table, TableStatus, Ticket } from "@/lib/salao-tipos";
+
+import { pastaDados } from "./config.server";
+
+/**
+ * Estado do salão (mesas e pedidos de produção) guardado no servidor, para que
+ * garçons, cozinha e tablets de autoatendimento vejam a mesma coisa.
+ * Fica em memória e é gravado em data/salao.json a cada alteração.
+ * Na integração com o FAST, estas operações passam a ler e gravar no banco dele.
+ */
+
+const TOTAL_MESAS = 20;
+/** Pedidos já recebidos, para ignorar reenvios do mesmo pedido (rede instável). */
+const MAX_PEDIDOS_LEMBRADOS = 500;
+
+type Persistido = Salao & { pedidosRecebidos: string[] };
+
+const uid = () => randomUUID().slice(0, 8);
+
+function item(productId: string, qty: number): LineItem {
+  const p = products.find((x) => x.id === productId)!;
+  return { uid: uid(), productId, name: p.name, qty, unit: p.price, addons: [], notes: "" };
+}
+
+/** Mesas e pedidos de exemplo do modo demonstração. */
+export function salaoDemonstracao(agora = Date.now()): Persistido {
+  const tables: Table[] = Array.from({ length: TOTAL_MESAS }, (_, i) => ({ id: i + 1, status: "livre" as TableStatus }));
+  tables[2] = { id: 3, status: "ocupada", openedAt: agora - 35 * 60000, waiter: "Carlos" };
+  tables[6] = { id: 7, status: "conta", openedAt: agora - 80 * 60000, waiter: "Juliana" };
+  tables[11] = { id: 12, status: "ocupada", openedAt: agora - 12 * 60000, waiter: "Rafael" };
+  const t = (tableId: number, sector: Ticket["sector"], items: LineItem[], status: Ticket["status"], minutos: number, waiter: string): Ticket =>
+    ({ id: uid(), tableId, sector, items, status, createdAt: agora - minutos * 60000, waiter });
+  return {
+    versao: 1,
+    tables,
+    tickets: [
+      t(3, "cozinha", [item("p3", 2), item("p4", 1)], "preparando", 20, "Carlos"),
+      t(3, "bar", [item("p12", 2)], "pronto", 30, "Carlos"),
+      t(7, "cozinha", [item("p9", 1), item("p15", 2)], "pronto", 70, "Juliana"),
+      t(7, "bar", [item("p13", 3), item("p14", 1)], "pronto", 75, "Juliana"),
+      t(12, "cozinha", [item("p5", 1)], "novo", 4, "Rafael"),
+      t(12, "bar", [item("p10", 3)], "novo", 4, "Rafael"),
+    ],
+    pedidosRecebidos: [],
+  };
+}
+
+function arquivo() {
+  return path.join(pastaDados(), "salao.json");
+}
+
+let estado: Persistido | undefined;
+let carregando: Promise<Persistido> | undefined;
+let gravacao: Promise<void> = Promise.resolve();
+
+async function carregar(): Promise<Persistido> {
+  if (estado) return estado;
+  carregando ??= (async () => {
+    try {
+      estado = JSON.parse(await readFile(arquivo(), "utf8")) as Persistido;
+      estado.pedidosRecebidos ??= [];
+    } catch (erro) {
+      if ((erro as NodeJS.ErrnoException).code !== "ENOENT") throw erro;
+      estado = salaoDemonstracao();
+      await gravar(estado);
+    }
+    return estado;
+  })().finally(() => { carregando = undefined; });
+  return carregando;
+}
+
+/** Grava em fila, uma de cada vez, sempre a versão mais recente. */
+function gravar(s: Persistido) {
+  gravacao = gravacao.then(async () => {
+    await mkdir(pastaDados(), { recursive: true });
+    const temporario = `${arquivo()}.tmp`;
+    await writeFile(temporario, JSON.stringify(s), "utf8");
+    await rename(temporario, arquivo());
+  });
+  return gravacao;
+}
+
+function publico(s: Persistido): Salao {
+  return { versao: s.versao, tables: s.tables, tickets: s.tickets };
+}
+
+async function alterar(mudar: (s: Persistido) => void): Promise<Salao> {
+  const s = await carregar();
+  mudar(s);
+  s.versao += 1;
+  await gravar(s);
+  return publico(s);
+}
+
+export class ErroSalao extends Error {}
+
+function mesa(s: Persistido, tableId: number) {
+  const m = s.tables.find((t) => t.id === tableId);
+  if (!m) throw new ErroSalao(`Mesa ${tableId} não existe.`);
+  return m;
+}
+
+export async function obterSalao(): Promise<Salao> {
+  return publico(await carregar());
+}
+
+export type NovoItem = Omit<LineItem, "uid">;
+
+/**
+ * Lança um pedido na mesa, separado em um ticket de produção por setor.
+ * `pedidoId` vem do aparelho: se o mesmo pedido chegar de novo, é ignorado.
+ */
+export async function enviarPedido(pedidoId: string, tableId: number, waiter: string, itens: NovoItem[]): Promise<Salao> {
+  if (itens.length === 0) throw new ErroSalao("O pedido não tem itens.");
+  const s = await carregar();
+  if (s.pedidosRecebidos.includes(pedidoId)) return publico(s);
+  mesa(s, tableId);
+  for (const i of itens) {
+    if (!products.some((p) => p.id === i.productId)) throw new ErroSalao(`Produto ${i.name} não está mais no cardápio.`);
+  }
+  return alterar((s) => {
+    const m = mesa(s, tableId);
+    const porSetor = new Map<Ticket["sector"], LineItem[]>();
+    for (const i of itens) {
+      const setor = products.find((p) => p.id === i.productId)?.sector ?? "cozinha";
+      porSetor.set(setor, [...(porSetor.get(setor) ?? []), { ...i, uid: uid() }]);
+    }
+    const agora = Date.now();
+    for (const [sector, items] of porSetor) {
+      s.tickets.push({ id: uid(), tableId, sector, items, status: "novo", createdAt: agora, waiter });
+    }
+    m.status = "ocupada";
+    m.openedAt ??= agora;
+    m.waiter ??= waiter;
+    s.pedidosRecebidos = [...s.pedidosRecebidos, pedidoId].slice(-MAX_PEDIDOS_LEMBRADOS);
+  });
+}
+
+export async function atualizarTicket(ticketId: string, status: Ticket["status"]): Promise<Salao> {
+  return alterar((s) => {
+    const t = s.tickets.find((x) => x.id === ticketId);
+    if (!t) throw new ErroSalao("Pedido não encontrado. Ele pode ter sido finalizado em outro aparelho.");
+    t.status = status;
+  });
+}
+
+export async function pedirConta(tableId: number): Promise<Salao> {
+  return alterar((s) => {
+    mesa(s, tableId).status = "conta";
+  });
+}
+
+export async function fecharMesa(tableId: number): Promise<Salao> {
+  return alterar((s) => {
+    mesa(s, tableId);
+    s.tickets = s.tickets.filter((t) => t.tableId !== tableId);
+    s.tables = s.tables.map((t) => (t.id === tableId ? { id: t.id, status: "livre" } : t));
+  });
+}
+
+export async function reiniciarDemonstracao(): Promise<Salao> {
+  const atual = await carregar();
+  const novo = salaoDemonstracao();
+  novo.versao = atual.versao + 1;
+  estado = novo;
+  await gravar(novo);
+  return publico(novo);
+}
+
+/** Só para testes: esquece o estado em memória. */
+export function descartarCache() {
+  estado = undefined;
+}

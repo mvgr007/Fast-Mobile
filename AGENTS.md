@@ -1,5 +1,7 @@
 - FastMobile is a web app served from a Node server inside the restaurant's LAN; it acts as one more client of the Insertsoft FAST SQL Server; why: FAST is client-server and browsers cannot talk to SQL Server directly.
 - SQL Server connection parameters and the admin password hash live only on the server, in `data/config.json` (`FASTMOBILE_DATA_DIR` overrides the folder), never in the browser; why: the database password must not reach phones or tablets.
 - Server-only code lives in `src/server/*.server.ts`; browser code calls it only through server functions in `src/server/*.functions.ts`; why: TanStack Start keeps `.server` files out of the client bundle.
-- Demo state lives in a persisted zustand store (src/lib/store.ts) rehydrated client-side in __root; why: prototype without backend, avoids SSR hydration mismatch.
+- Tables and production tickets live on the server (src/server/salao.server.ts, persisted to `data/salao.json`); screens read them via `useSalao()` polling every 3 s; why: waiters, kitchen and kiosk tablets must see the same orders.
+- Only device-local state (logged waiter, unsent carts, kiosk table) stays in the persisted zustand store (src/lib/store.ts), rehydrated client-side in __root; why: avoids SSR hydration mismatch.
+- Orders carry a device-generated `pedidoId` reused across retries of the same cart, and the server ignores repeats; why: flaky restaurant Wi-Fi must not duplicate orders. Don't use `crypto.randomUUID` on the client: it is unavailable over plain http on the LAN.
 - Browser and React-boundary failures share a bounded diagnostic formatter that collects only error fields and redacts credentials; why: useful E901 logs without serializing private session/request data.

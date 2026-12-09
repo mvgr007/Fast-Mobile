@@ -3,7 +3,8 @@ import { useState } from "react";
 import { ArrowLeft, Banknote, CreditCard, Minus, Plus, QrCode, CheckCircle2, Printer, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { useStore, lineTotal, tableItems, type LineItem } from "@/lib/store";
+import { lineTotal, tableItems, type LineItem } from "@/lib/store";
+import { useAcoesSalao, useSalao } from "@/lib/salao";
 import { brl } from "@/lib/mock";
 
 export const Route = createFileRoute("/conta/$id")({
@@ -28,8 +29,8 @@ const methods = [
 function Conta() {
   const id = Number(Route.useParams().id);
   const nav = useNavigate();
-  const tickets = useStore((s) => s.tickets);
-  const closeTable = useStore((s) => s.closeTable);
+  const { tickets, tables } = useSalao();
+  const { fecharMesa } = useAcoesSalao();
   const items = tableItems(tickets, id);
   const [service, setService] = useState(true);
   const [people, setPeople] = useState(1);
@@ -40,11 +41,11 @@ function Conta() {
   const total = subtotal + fee;
 
   const [preview, setPreview] = useState(false);
-  const waiter = useStore((s) => s.tables.find((t) => t.id === id)?.waiter);
+  const waiter = tables.find((t) => t.id === id)?.waiter;
   const receipt = buildReceipt({ id, items, subtotal, fee, total, people, waiter });
 
-  const finish = () => {
-    closeTable(id);
+  const finish = async () => {
+    if (!(await fecharMesa(id))) return;
     toast.success(`Mesa ${id} paga via ${methods.find((m) => m.id === method)?.label} e liberada`);
     nav({ to: "/mesas" });
   };

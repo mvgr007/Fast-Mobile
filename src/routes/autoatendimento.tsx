@@ -1,9 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Bell, Receipt, ShoppingCart, Minus, Plus, Settings, X, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { categories, products, brl, type Product } from "@/lib/mock";
 import { useStore, tableItems, tableTotal, lineTotal } from "@/lib/store";
+import { novoPedidoId, useAcoesSalao, useSalao } from "@/lib/salao";
 import { registrarErro } from "@/lib/logger";
 import { conferirSenhaAdmin } from "@/server/admin.functions";
 
@@ -24,8 +25,11 @@ export const Route = createFileRoute("/autoatendimento")({
 function Kiosk() {
   const table = useStore((s) => s.config.kioskTable);
   const carts = useStore((s) => s.carts);
-  const tickets = useStore((s) => s.tickets);
-  const { addToCart, changeQty, removeItem, sendOrder, requestBill, login } = useStore.getState();
+  const { addToCart, changeQty, removeItem, clearCart } = useStore.getState();
+  const { tickets } = useSalao();
+  const { enviarPedido, enviando, pedirConta } = useAcoesSalao();
+  // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
+  const pedidoId = useRef(novoPedidoId());
   const [cat, setCat] = useState(categories[0]);
   const [panel, setPanel] = useState<null | "cart" | "bill">(null);
   const [exitOpen, setExitOpen] = useState(false);
@@ -52,10 +56,11 @@ function Kiosk() {
   const cart = carts[table] ?? [];
   const cartTotal = cart.reduce((a, i) => a + lineTotal(i), 0);
   const sent = tableItems(tickets, table);
-  const send = () => {
-    login("Autoatendimento");
-    sendOrder(table);
-    useStore.getState().logout();
+  const send = async () => {
+    const itens = cart.map(({ uid: _uid, ...i }) => i);
+    if (!(await enviarPedido({ pedidoId: pedidoId.current, tableId: table, waiter: "Autoatendimento", itens }))) return;
+    pedidoId.current = novoPedidoId();
+    clearCart(table);
     setPanel(null);
     toast.success("Pedido enviado! Em breve o garçom trará até você.");
   };
@@ -198,7 +203,7 @@ function Kiosk() {
                 {cart.length === 0 ? (
                   <button onClick={() => setPanel(null)} className="mt-5 w-full rounded-xl bg-secondary py-4 font-display text-lg font-bold">Voltar ao cardápio</button>
                 ) : (
-                  <button onClick={send} className="mt-5 w-full rounded-xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground">Confirmar lançamento para preparo</button>
+                  <button onClick={send} disabled={enviando} className="mt-5 w-full rounded-xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-50">Confirmar lançamento para preparo</button>
                 )}
               </>
             ) : (
@@ -207,7 +212,7 @@ function Kiosk() {
                   <div key={i.uid} className="flex justify-between border-b border-border py-2"><span>{i.qty}× {i.name}</span><span>{brl(lineTotal(i))}</span></div>
                 ))}
                 <div className="mt-4 flex justify-between font-display text-xl font-bold"><span>Total</span><span>{brl(tableTotal(tickets, table))}</span></div>
-                <button onClick={() => { requestBill(table); setPanel(null); toast.success("Fechamento solicitado! O garçom trará sua conta."); }} disabled={!sent.length}
+                <button onClick={async () => { if (!(await pedirConta(table))) return; setPanel(null); toast.success("Fechamento solicitado! O garçom trará sua conta."); }} disabled={!sent.length}
                   className="mt-5 w-full rounded-xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-50">Pedir fechamento da conta</button>
               </>
             )}

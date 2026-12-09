@@ -2,7 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Clock, Plus, Receipt, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { useStore, tableTotal, type TableStatus } from "@/lib/store";
+import { tableTotal, type TableStatus } from "@/lib/store";
+import { useAcoesSalao, useSalao } from "@/lib/salao";
+import { useQuery } from "@tanstack/react-query";
+import { obterStatusServidor } from "@/server/admin.functions";
 import { brl, minutesSince } from "@/lib/mock";
 
 export const Route = createFileRoute("/mesas")({
@@ -26,9 +29,9 @@ const style: Record<TableStatus, string> = {
 const dot: Record<TableStatus, string> = { livre: "bg-success", ocupada: "bg-primary", conta: "bg-warning" };
 
 function Mesas() {
-  const tables = useStore((s) => s.tables);
-  const tickets = useStore((s) => s.tickets);
-  const reset = useStore((s) => s.reset);
+  const { tables, tickets, carregando } = useSalao();
+  const { reiniciarDemo } = useAcoesSalao();
+  const { data: status } = useQuery({ queryKey: ["status-servidor"], queryFn: () => obterStatusServidor() });
   const [filter, setFilter] = useState<TableStatus | "todas">("todas");
   const list = tables.filter((t) => filter === "todas" || t.status === filter);
   const count = (s: TableStatus) => tables.filter((t) => t.status === s).length;
@@ -42,10 +45,13 @@ function Mesas() {
             {f === "todas" ? `Todas (${tables.length})` : `${label[f]} (${count(f)})`}
           </button>
         ))}
-        <button onClick={() => confirm("Restaurar dados de demonstração?") && reset()} className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <RotateCcw className="h-3 w-3" /> Reiniciar demo
-        </button>
+        {status?.modo === "demo" && (
+          <button onClick={() => confirm("Restaurar dados de demonstração em todos os aparelhos?") && reiniciarDemo()} className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <RotateCcw className="h-3 w-3" /> Reiniciar demo
+          </button>
+        )}
       </div>
+      {carregando && <p className="text-sm text-muted-foreground">Carregando mesas…</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {list.map((t) => {
           const total = tableTotal(tickets, t.id);

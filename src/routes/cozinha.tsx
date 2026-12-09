@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { useStore, type Ticket } from "@/lib/store";
+import type { Ticket } from "@/lib/store";
+import { useAcoesSalao, useSalao } from "@/lib/salao";
 import { minutesSince, type Sector } from "@/lib/mock";
 
 export const Route = createFileRoute("/cozinha")({
@@ -24,15 +25,13 @@ const cols: { key: Ticket["status"]; label: string; next?: Ticket["status"]; act
 ];
 
 function Cozinha() {
-  const tickets = useStore((s) => s.tickets);
-  const setTicket = useStore((s) => s.setTicket);
+  const { tickets } = useSalao();
+  const { mudarTicket } = useAcoesSalao();
   const [sector, setSector] = useState<Sector | "todos">("todos");
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 30000);
-    const onStorage = () => useStore.persist.rehydrate();
-    window.addEventListener("storage", onStorage);
-    return () => { clearInterval(t); window.removeEventListener("storage", onStorage); };
+    return () => clearInterval(t);
   }, []);
   const list = tickets.filter((t) => sector === "todos" || t.sector === sector).sort((a, b) => a.createdAt - b.createdAt);
 
@@ -70,7 +69,7 @@ function Cozinha() {
                         ))}
                       </ul>
                       {c.next && (
-                        <button onClick={() => setTicket(t.id, c.next!)} className="mt-3 h-11 w-full rounded-lg bg-primary text-sm font-semibold text-primary-foreground">{c.action}</button>
+                        <button onClick={() => mudarTicket({ ticketId: t.id, status: c.next! })} className="mt-3 h-11 w-full rounded-lg bg-primary text-sm font-semibold text-primary-foreground">{c.action}</button>
                       )}
                     </div>
                   );

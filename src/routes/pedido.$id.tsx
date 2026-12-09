@@ -1,9 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, Minus, Plus, Search, Send, Receipt, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useStore, lineTotal, tableItems } from "@/lib/store";
+import { novoPedidoId, useAcoesSalao, useSalao } from "@/lib/salao";
 import { brl, categories, products, type Product } from "@/lib/mock";
 
 export const Route = createFileRoute("/pedido/$id")({
@@ -22,8 +23,12 @@ function Pedido() {
   const id = Number(Route.useParams().id);
   const nav = useNavigate();
   const cart = useStore((s) => s.carts[id]) ?? [];
-  const tickets = useStore((s) => s.tickets);
-  const { addToCart, changeQty, sendOrder, requestBill } = useStore();
+  const waiter = useStore((s) => s.waiter);
+  const { addToCart, changeQty, clearCart } = useStore();
+  const { tickets } = useSalao();
+  const { enviarPedido, enviando, pedirConta } = useAcoesSalao();
+  // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
+  const pedidoId = useRef(novoPedidoId());
   const [cat, setCat] = useState(categories[0]);
   const [q, setQ] = useState("");
   const [picking, setPicking] = useState<Product | null>(null);
@@ -37,8 +42,11 @@ function Pedido() {
   const cartTotal = cart.reduce((a, i) => a + lineTotal(i), 0);
   const cartQty = cart.reduce((a, i) => a + i.qty, 0);
 
-  const send = () => {
-    sendOrder(id);
+  const send = async () => {
+    const itens = cart.map(({ uid: _uid, ...i }) => i);
+    if (!(await enviarPedido({ pedidoId: pedidoId.current, tableId: id, waiter: waiter ?? "—", itens }))) return;
+    pedidoId.current = novoPedidoId();
+    clearCart(id);
     setCartOpen(false);
     toast.success(`Pedido da mesa ${id} enviado para produção`);
   };
@@ -80,12 +88,12 @@ function Pedido() {
         )}
       </div>
       <div className="space-y-2 border-t border-border p-4">
-        <button disabled={!cart.length} onClick={send}
+        <button disabled={!cart.length || enviando} onClick={send}
           className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary font-display text-lg font-semibold text-primary-foreground disabled:opacity-40">
           <Send className="h-5 w-5" /> Enviar {cart.length > 0 && `· ${brl(cartTotal)}`}
         </button>
         {consumed.length > 0 && (
-          <button onClick={() => { requestBill(id); nav({ to: "/conta/$id", params: { id: String(id) } }); }}
+          <button onClick={async () => { if (await pedirConta(id)) nav({ to: "/conta/$id", params: { id: String(id) } }); }}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border font-medium">
             <Receipt className="h-4 w-4" /> Fechar conta
           </button>
