@@ -56,7 +56,7 @@ export const obterStatusServidor = createServerFn({ method: "GET" }).handler(asy
 });
 
 export const entrarAdmin = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ senha: z.string().max(256) }))
+  .validator(z.object({ senha: z.string().max(256) }))
   .handler(async ({ data }) => {
     const r = await verificarSenha(data.senha);
     if (!r.ok) return r;
@@ -72,7 +72,7 @@ export const entrarAdmin = createServerFn({ method: "POST" })
 
 /** Confere a senha sem abrir sessão (ex.: sair do autoatendimento). */
 export const conferirSenhaAdmin = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ senha: z.string().max(256) }))
+  .validator(z.object({ senha: z.string().max(256) }))
   .handler(async ({ data }) => verificarSenha(data.senha));
 
 export const sairAdmin = createServerFn({ method: "POST" }).handler(async () => {
@@ -93,14 +93,14 @@ export const obterConfigConexao = createServerFn({ method: "GET" }).handler(asyn
 });
 
 export const testarConexaoFast = createServerFn({ method: "POST" })
-  .inputValidator(conexaoSchema)
+  .validator(conexaoSchema)
   .handler(async ({ data }) => {
     await exigirAdmin();
     return testarConexao(await completarSenha(data));
   });
 
 export const salvarConfigConexao = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ modo: z.enum(["demo", "fast"]), conexao: conexaoSchema }))
+  .validator(z.object({ modo: z.enum(["demo", "fast"]), conexao: conexaoSchema }))
   .handler(async ({ data }) => {
     await exigirAdmin();
     const conexao = await completarSenha(data.conexao);
@@ -114,7 +114,7 @@ export const salvarConfigConexao = createServerFn({ method: "POST" })
   });
 
 export const alterarSenhaAdmin = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ nova: z.string().min(4, "A senha precisa ter ao menos 4 caracteres.").max(256) }))
+  .validator(z.object({ nova: z.string().min(4, "A senha precisa ter ao menos 4 caracteres.").max(256) }))
   .handler(async ({ data }) => {
     await exigirAdmin();
     await atualizarConfig((atual) => ({ ...atual, adminSenhaHash: gerarHashSenha(data.nova) }));

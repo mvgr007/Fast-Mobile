@@ -10,6 +10,9 @@ export default defineConfig(({ command }) => ({
     port: 3000,
     // Escuta na rede local para testar no celular/tablet durante o desenvolvimento.
     host: true,
+    // Não vigiar o build nem os dados do servidor: no Windows, `npm run build`
+    // com o dev rodando travava o watcher (EBUSY) e derrubava o servidor.
+    watch: { ignored: ["**/.output/**", "**/data/**"] },
   },
   resolve: {
     dedupe: ["react", "react-dom", "@tanstack/react-router", "@tanstack/react-start"],

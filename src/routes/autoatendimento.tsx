@@ -26,8 +26,8 @@ function Kiosk() {
   const table = useStore((s) => s.config.kioskTable);
   const carts = useStore((s) => s.carts);
   const { addToCart, changeQty, removeItem, clearCart } = useStore.getState();
-  const { tickets } = useSalao();
-  const { enviarPedido, enviando, pedirConta } = useAcoesSalao();
+  const { tickets, chamados } = useSalao();
+  const { enviarPedido, enviando, chamarGarcom, chamando } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
   const [cat, setCat] = useState(categories[0]);
@@ -63,6 +63,11 @@ function Kiosk() {
     clearCart(table);
     setPanel(null);
     toast.success("Pedido enviado! Em breve o garçom trará até você.");
+  };
+
+  const garcomACaminho = chamados.some((c) => c.tableId === table && c.motivo === "atendimento");
+  const chamar = async () => {
+    if (await chamarGarcom({ tableId: table, motivo: "atendimento" })) toast.success("Garçom chamado! Ele já está a caminho.");
   };
 
   const confirmExit = async (e: FormEvent) => {
@@ -110,7 +115,11 @@ function Kiosk() {
           </div>
           <div className="flex gap-2">
             <button onClick={() => setPanel("cart")} className="relative flex items-center gap-2 rounded-xl bg-secondary px-4 py-3 font-semibold" aria-label="Carrinho"><ShoppingCart className="h-5 w-5" /><span className="hidden sm:inline">Carrinho</span>{cart.length > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">{cart.reduce((a, i) => a + i.qty, 0)}</span>}</button>
-            <button onClick={() => toast.success("Garçom chamado! Ele já está a caminho.")} className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-3 font-semibold"><Bell className="h-5 w-5" /><span className="hidden sm:inline">Chamar garçom</span></button>
+            {garcomACaminho ? (
+              <span className="flex items-center gap-2 rounded-xl bg-warning/20 px-4 py-3 font-semibold text-warning"><Bell className="h-5 w-5 animate-pulse" /><span className="hidden sm:inline">Garçom a caminho</span></span>
+            ) : (
+              <button onClick={chamar} disabled={chamando} className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-3 font-semibold disabled:opacity-50"><Bell className="h-5 w-5" /><span className="hidden sm:inline">Chamar garçom</span></button>
+            )}
             <button onClick={() => setPanel("bill")} className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-3 font-semibold"><Receipt className="h-5 w-5" /><span className="hidden sm:inline">Minha conta</span></button>
             <button onClick={() => { setExitPin(""); setExitOpen(true); }} className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-3 font-semibold text-muted-foreground" aria-label="Sair"><LogOut className="h-5 w-5" /><span className="hidden sm:inline">Sair</span></button>
           </div>
@@ -212,7 +221,7 @@ function Kiosk() {
                   <div key={i.uid} className="flex justify-between border-b border-border py-2"><span>{i.qty}× {i.name}</span><span>{brl(lineTotal(i))}</span></div>
                 ))}
                 <div className="mt-4 flex justify-between font-display text-xl font-bold"><span>Total</span><span>{brl(tableTotal(tickets, table))}</span></div>
-                <button onClick={async () => { if (!(await pedirConta(table))) return; setPanel(null); toast.success("Fechamento solicitado! O garçom trará sua conta."); }} disabled={!sent.length}
+                <button onClick={async () => { if (!(await chamarGarcom({ tableId: table, motivo: "conta" }))) return; setPanel(null); toast.success("Fechamento solicitado! O garçom trará sua conta."); }} disabled={!sent.length}
                   className="mt-5 w-full rounded-xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-50">Pedir fechamento da conta</button>
               </>
             )}

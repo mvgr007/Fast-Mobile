@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { registrarErro } from "./logger";
-import type { LineItem, Salao, Ticket } from "./salao-tipos";
+import type { LineItem, MotivoChamado, Salao, Ticket } from "./salao-tipos";
 import {
   buscarSalao,
+  chamarAtendimento,
+  concluirChamado,
   lancarPedido,
   liberarMesa,
   mudarStatusTicket,
@@ -19,7 +21,7 @@ import {
 
 const CHAVE = ["salao"] as const;
 const INTERVALO_MS = 3000;
-const VAZIO: Salao = { versao: 0, tables: [], tickets: [] };
+const VAZIO: Salao = { versao: 0, tables: [], tickets: [], chamados: [] };
 
 export function useSalao() {
   const q = useQuery({
@@ -62,6 +64,8 @@ export function useAcoesSalao() {
   const conta = useMutation(opcoes((tableId: number) => solicitarConta({ data: { tableId } })));
   const fechar = useMutation(opcoes((tableId: number) => liberarMesa({ data: { tableId } })));
   const reiniciar = useMutation(opcoes(() => reiniciarDemo()));
+  const chamar = useMutation(opcoes((v: { tableId: number; motivo: MotivoChamado }) => chamarAtendimento({ data: v })));
+  const atender = useMutation(opcoes((chamadoId: string) => concluirChamado({ data: { chamadoId } })));
 
   // Devolvem true/false em vez de lançar: o erro já foi avisado em onError.
   const ok = <T,>(fn: (v: T) => Promise<unknown>) => async (v: T) => {
@@ -75,5 +79,8 @@ export function useAcoesSalao() {
     pedirConta: ok(conta.mutateAsync),
     fecharMesa: ok(fechar.mutateAsync),
     reiniciarDemo: () => reiniciar.mutate(),
+    chamarGarcom: ok(chamar.mutateAsync),
+    chamando: chamar.isPending,
+    atenderChamado: atender.mutate,
   };
 }

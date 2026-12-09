@@ -3,7 +3,9 @@ import { z } from "zod";
 
 import { lerConfig } from "./config.server";
 import {
+  atenderChamado,
   atualizarTicket,
+  chamarGarcom,
   enviarPedido,
   fecharMesa,
   obterSalao,
@@ -27,7 +29,7 @@ const itemSchema = z.object({
 export const buscarSalao = createServerFn({ method: "GET" }).handler(() => obterSalao());
 
 export const lancarPedido = createServerFn({ method: "POST" })
-  .inputValidator(
+  .validator(
     z.object({
       pedidoId: z.string().min(8).max(64),
       tableId: mesaSchema,
@@ -38,16 +40,24 @@ export const lancarPedido = createServerFn({ method: "POST" })
   .handler(({ data }) => enviarPedido(data.pedidoId, data.tableId, data.waiter, data.itens));
 
 export const mudarStatusTicket = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ ticketId: z.string().min(1).max(64), status: z.enum(["novo", "preparando", "pronto"]) }))
+  .validator(z.object({ ticketId: z.string().min(1).max(64), status: z.enum(["novo", "preparando", "pronto"]) }))
   .handler(({ data }) => atualizarTicket(data.ticketId, data.status));
 
 export const solicitarConta = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ tableId: mesaSchema }))
+  .validator(z.object({ tableId: mesaSchema }))
   .handler(({ data }) => pedirConta(data.tableId));
 
 export const liberarMesa = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ tableId: mesaSchema }))
+  .validator(z.object({ tableId: mesaSchema }))
   .handler(({ data }) => fecharMesa(data.tableId));
+
+export const chamarAtendimento = createServerFn({ method: "POST" })
+  .validator(z.object({ tableId: mesaSchema, motivo: z.enum(["atendimento", "conta"]) }))
+  .handler(({ data }) => chamarGarcom(data.tableId, data.motivo));
+
+export const concluirChamado = createServerFn({ method: "POST" })
+  .validator(z.object({ chamadoId: z.string().min(1).max(64) }))
+  .handler(({ data }) => atenderChamado(data.chamadoId));
 
 export const reiniciarDemo = createServerFn({ method: "POST" }).handler(async () => {
   const { modo } = await lerConfig();

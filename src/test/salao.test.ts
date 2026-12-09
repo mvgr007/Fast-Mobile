@@ -5,7 +5,9 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  atenderChamado,
   atualizarTicket,
+  chamarGarcom,
   descartarCache,
   enviarPedido,
   fecharMesa,
@@ -73,6 +75,26 @@ describe("salão compartilhado", () => {
     expect(recarregado.tables.find((t) => t.id === 8)?.status).toBe("ocupada");
     const arquivo = JSON.parse(await readFile(path.join(pasta, "salao.json"), "utf8"));
     expect(arquivo.pedidosRecebidos).toContain("pedido-0005");
+  });
+
+  it("registra chamado do tablet sem duplicar e o garçom atende", async () => {
+    const s = await chamarGarcom(12, "atendimento");
+    const chamado = s.chamados.find((c) => c.tableId === 12)!;
+    expect(chamado.motivo).toBe("atendimento");
+    const repetido = await chamarGarcom(12, "atendimento");
+    expect(repetido.chamados.filter((c) => c.tableId === 12)).toHaveLength(1);
+    expect(repetido.versao).toBe(s.versao);
+    expect((await atenderChamado(chamado.id)).chamados).toHaveLength(0);
+    // Segundo garçom tocando "Atender" no mesmo chamado não dá erro.
+    await expect(atenderChamado(chamado.id)).resolves.toBeTruthy();
+  });
+
+  it("pedido de conta pelo tablet marca a mesa e some quando a mesa é fechada", async () => {
+    await expect(chamarGarcom(15, "conta")).rejects.toThrow(/consumo/);
+    const s = await chamarGarcom(12, "conta");
+    expect(s.tables.find((t) => t.id === 12)?.status).toBe("conta");
+    expect(s.chamados.some((c) => c.tableId === 12 && c.motivo === "conta")).toBe(true);
+    expect((await fecharMesa(12)).chamados.some((c) => c.tableId === 12)).toBe(false);
   });
 
   it("reinicia a demonstração mantendo a versão crescente", async () => {

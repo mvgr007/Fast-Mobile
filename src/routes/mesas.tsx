@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Clock, Plus, Receipt, RotateCcw } from "lucide-react";
+import { BellRing, Clock, Plus, Receipt, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { tableTotal, type TableStatus } from "@/lib/store";
 import { useAcoesSalao, useSalao } from "@/lib/salao";
@@ -29,7 +29,7 @@ const style: Record<TableStatus, string> = {
 const dot: Record<TableStatus, string> = { livre: "bg-success", ocupada: "bg-primary", conta: "bg-warning" };
 
 function Mesas() {
-  const { tables, tickets, carregando } = useSalao();
+  const { tables, tickets, chamados, carregando } = useSalao();
   const { reiniciarDemo } = useAcoesSalao();
   const { data: status } = useQuery({ queryKey: ["status-servidor"], queryFn: () => obterStatusServidor() });
   const [filter, setFilter] = useState<TableStatus | "todas">("todas");
@@ -55,9 +55,13 @@ function Mesas() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {list.map((t) => {
           const total = tableTotal(tickets, t.id);
+          const chamando = chamados.some((c) => c.tableId === t.id);
           const head = (
             <div className="flex items-start justify-between">
-              <span className="font-display text-3xl font-bold">{String(t.id).padStart(2, "0")}</span>
+              <span className="flex items-center gap-2 font-display text-3xl font-bold">
+                {String(t.id).padStart(2, "0")}
+                {chamando && <BellRing className="h-5 w-5 animate-pulse text-warning" aria-label="Mesa chamando" />}
+              </span>
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className={`h-2 w-2 rounded-full ${dot[t.status]}`} />{label[t.status]}
               </span>

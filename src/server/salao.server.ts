@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { products } from "@/lib/mock";
-import type { LineItem, Salao, Table, TableStatus, Ticket } from "@/lib/salao-tipos";
+import type { Chamado, LineItem, MotivoChamado, Salao, Table, TableStatus, Ticket } from "@/lib/salao-tipos";
 
 import { pastaDados } from "./config.server";
 
@@ -46,6 +46,7 @@ export function salaoDemonstracao(agora = Date.now()): Persistido {
       t(12, "cozinha", [item("p5", 1)], "novo", 4, "Rafael"),
       t(12, "bar", [item("p10", 3)], "novo", 4, "Rafael"),
     ],
+    chamados: [],
     pedidosRecebidos: [],
   };
 }
@@ -64,6 +65,7 @@ async function carregar(): Promise<Persistido> {
     try {
       estado = JSON.parse(await readFile(arquivo(), "utf8")) as Persistido;
       estado.pedidosRecebidos ??= [];
+      estado.chamados ??= [];
     } catch (erro) {
       if ((erro as NodeJS.ErrnoException).code !== "ENOENT") throw erro;
       estado = salaoDemonstracao();
@@ -86,7 +88,7 @@ function gravar(s: Persistido) {
 }
 
 function publico(s: Persistido): Salao {
-  return { versao: s.versao, tables: s.tables, tickets: s.tickets };
+  return { versao: s.versao, tables: s.tables, tickets: s.tickets, chamados: s.chamados };
 }
 
 async function alterar(mudar: (s: Persistido) => void): Promise<Salao> {
@@ -159,7 +161,35 @@ export async function fecharMesa(tableId: number): Promise<Salao> {
   return alterar((s) => {
     mesa(s, tableId);
     s.tickets = s.tickets.filter((t) => t.tableId !== tableId);
+    s.chamados = s.chamados.filter((c) => c.tableId !== tableId);
     s.tables = s.tables.map((t) => (t.id === tableId ? { id: t.id, status: "livre" } : t));
+  });
+}
+
+/**
+ * Tablet da mesa chama o garçom ou pede a conta. Se já houver um chamado aberto
+ * com o mesmo motivo para a mesa, não cria outro (cliente tocando várias vezes).
+ */
+export async function chamarGarcom(tableId: number, motivo: MotivoChamado): Promise<Salao> {
+  const s = await carregar();
+  mesa(s, tableId);
+  if (motivo === "conta" && !s.tickets.some((t) => t.tableId === tableId)) {
+    throw new ErroSalao("Ainda não há consumo nesta mesa.");
+  }
+  if (s.chamados.some((c) => c.tableId === tableId && c.motivo === motivo)) return publico(s);
+  return alterar((s) => {
+    const chamado: Chamado = { id: uid(), tableId, motivo, createdAt: Date.now() };
+    s.chamados.push(chamado);
+    if (motivo === "conta") mesa(s, tableId).status = "conta";
+  });
+}
+
+/** Garçom confirma que atendeu. Atender duas vezes (dois garçons) não é erro. */
+export async function atenderChamado(chamadoId: string): Promise<Salao> {
+  const s = await carregar();
+  if (!s.chamados.some((c) => c.id === chamadoId)) return publico(s);
+  return alterar((s) => {
+    s.chamados = s.chamados.filter((c) => c.id !== chamadoId);
   });
 }
 

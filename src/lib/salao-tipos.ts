@@ -15,8 +15,12 @@ export type Ticket = {
   waiter: string;
 };
 
+/** Pedido de atenção feito pelo tablet da mesa: chamar o garçom ou pedir a conta. */
+export type MotivoChamado = "atendimento" | "conta";
+export type Chamado = { id: string; tableId: number; motivo: MotivoChamado; createdAt: number };
+
 /** Estado do salão visto por todos os aparelhos. `versao` sobe a cada alteração. */
-export type Salao = { versao: number; tables: Table[]; tickets: Ticket[] };
+export type Salao = { versao: number; tables: Table[]; tickets: Ticket[]; chamados: Chamado[] };
 
 export const lineTotal = (i: LineItem) => i.qty * i.unit;
 export const tableItems = (tickets: Ticket[], tableId: number) => tickets.filter((t) => t.tableId === tableId).flatMap((t) => t.items);

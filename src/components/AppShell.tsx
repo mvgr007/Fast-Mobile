@@ -2,8 +2,10 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { LayoutGrid, ChefHat, LogOut } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { Chamados } from "./Chamados";
 
-export function AppShell({ title, back, children }: { title: string; back?: ReactNode; children: ReactNode }) {
+/** `chamados={false}` esconde os avisos das mesas (ex.: painel da cozinha). */
+export function AppShell({ title, back, children, chamados = true }: { title: string; back?: ReactNode; children: ReactNode; chamados?: boolean }) {
   const waiter = useStore((s) => s.waiter);
   const logout = useStore((s) => s.logout);
   const nav = useNavigate();
@@ -30,6 +32,7 @@ export function AppShell({ title, back, children }: { title: string; back?: Reac
             )}
           </nav>
         </div>
+        {chamados && <Chamados />}
       </header>
       <main className="mx-auto max-w-6xl px-4 py-5">{children}</main>
     </div>
