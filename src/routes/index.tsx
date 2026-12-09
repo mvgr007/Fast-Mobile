@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { UserRound, Tablet, Settings } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { obterStatusServidor } from "@/server/admin.functions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -18,6 +20,14 @@ export const Route = createFileRoute("/")({
 
 function ModeChoice() {
   const config = useStore((s) => s.config);
+  const { data: status, isError } = useQuery({ queryKey: ["status-servidor"], queryFn: () => obterStatusServidor() });
+  const rotulo = isError
+    ? "Servidor FastMobile indisponível"
+    : !status
+      ? "Verificando servidor…"
+      : status.modo === "demo"
+        ? "Modo demonstração"
+        : `FAST: ${status.banco} em ${status.servidor}`;
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
       <div className="w-full max-w-3xl">
@@ -40,8 +50,8 @@ function ModeChoice() {
           </Link>
         </div>
         <div className="mt-6 flex items-center justify-center gap-3 text-sm text-muted-foreground">
-          <span className={`h-2 w-2 rounded-full ${config.demo ? "bg-accent" : "bg-primary"}`} />
-          {config.demo ? "Modo demonstração" : `Servidor FAST ${config.host}:${config.port}`}
+          <span className={`h-2 w-2 rounded-full ${isError ? "bg-destructive" : status?.modo === "fast" ? "bg-primary" : "bg-accent"}`} />
+          {rotulo}
           <Link to="/config" className="ml-2 flex items-center gap-1 rounded-lg px-3 py-2 hover:bg-secondary"><Settings className="h-4 w-4" />Configurações</Link>
         </div>
       </div>

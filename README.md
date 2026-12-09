@@ -1,32 +1,46 @@
-# FAST Mobile Order
+# FastMobile
 
-Trabalhei na empresa insertsoft. Essa empresa desenvolve sistemas para automação comercial. A empresa não possui a versão mobile, para que os restaurantes que utilizam o sistema da insertsoft, possam retirar pedidos na mesa, utilizando um tablet ou celular. Estou com a ideia de desenvolver, para a insertsoft, uma versão mobile do sistema insertsoft FAST.  Estou na dúvida de como fazer esse sistema mobile. Acredito que um sistema web, que rode em navegadores, e que possam ser abertos pelo tablet, seja mais produtivo do que um sistema mobile android e IOS, o que você acha? 
+Versão web para celulares e tablets (Android e iOS) do **Insertsoft FAST**, voltada para restaurantes: pedidos do garçom na mesa, autoatendimento em tablet fixo, cozinha e fechamento de conta.
 
-Segue o site da empresa insertsoft.
-https://insertsoft.com.br/
+O FastMobile funciona como **mais um cliente do FAST**. Um pequeno servidor Node roda na rede da loja, conecta no SQL Server do FAST com os mesmos parâmetros de um posto do FAST (servidor, instância ou porta, banco, usuário e senha) e entrega o app para os aparelhos pelo navegador.
 
-Segue o site da insertsoft, com as caracteristicas do sistema FAST
-https://insertsoft.com.br/Insertsoft-FAST
+```
+ Celulares e tablets ──Wi-Fi──► Servidor FastMobile (Node, porta 3000) ──► SQL Server do FAST
+       (navegador)                 data/config.json com a conexão
+```
 
-Estude esses sites para entender como funcionar o sistema insertsoft FAST
+O FAST continua sendo a fonte da verdade: produtos, categorias, mesas e preços vêm do banco dele.
 
-This project was built with [Lovable](https://lovable.dev).
+## Requisitos
 
-## Build with Lovable
+- Node.js 22 ou mais recente
+- Acesso de rede ao SQL Server do FAST (TCP 1433 ou a porta da instância; UDP 1434 quando usar instância nomeada)
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/4a237b92-7d35-4acd-91f0-cc01e2485a45).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## Desenvolvimento
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+npm install
+npm run dev        # http://localhost:3000
+npm test
+npm run typecheck
 ```
+
+## Produção na loja
+
+```sh
+npm ci
+npm run build
+npm start          # sobe .output/server/index.mjs na porta 3000
+```
+
+- Para mudar a porta, use a variável `PORT` (ex.: `PORT=8080`).
+- Nos aparelhos, abra `http://IP-DO-SERVIDOR:3000` no navegador e use "Adicionar à tela inicial".
+- Libere a porta no firewall do Windows do servidor.
+
+## Configurar a conexão com o FAST
+
+1. Abra **Configurações** no app. A senha inicial de administrador é `0000` e deve ser trocada logo na primeira vez.
+2. Escolha **Banco do FAST** e informe servidor, instância (ou porta), banco, usuário e senha do SQL Server.
+3. Clique em **Testar conexão** e depois em **Salvar conexão**.
+
+A configuração fica em `data/config.json`, ao lado da aplicação, ou na pasta definida em `FASTMOBILE_DATA_DIR`. Esse arquivo contém a senha do banco: ele não vai para o Git e só deve ser acessível ao usuário do Windows que roda o serviço. Use um usuário do SQL Server exclusivo do FastMobile, com o mínimo de permissões.

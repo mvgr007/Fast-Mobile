@@ -4,6 +4,8 @@ import { Bell, Receipt, ShoppingCart, Minus, Plus, Settings, X, LogOut, Trash2 }
 import { toast } from "sonner";
 import { categories, products, brl, type Product } from "@/lib/mock";
 import { useStore, tableItems, tableTotal, lineTotal } from "@/lib/store";
+import { registrarErro } from "@/lib/logger";
+import { conferirSenhaAdmin } from "@/server/admin.functions";
 
 export const Route = createFileRoute("/autoatendimento")({
   head: () => ({
@@ -21,7 +23,6 @@ export const Route = createFileRoute("/autoatendimento")({
 
 function Kiosk() {
   const table = useStore((s) => s.config.kioskTable);
-  const adminPin = useStore((s) => s.config.adminPin);
   const carts = useStore((s) => s.carts);
   const tickets = useStore((s) => s.tickets);
   const { addToCart, changeQty, removeItem, sendOrder, requestBill, login } = useStore.getState();
@@ -29,6 +30,7 @@ function Kiosk() {
   const [panel, setPanel] = useState<null | "cart" | "bill">(null);
   const [exitOpen, setExitOpen] = useState(false);
   const [exitPin, setExitPin] = useState("");
+  const [checkingPin, setCheckingPin] = useState(false);
   const [pick, setPick] = useState<Product | null>(null);
   const [pickQty, setPickQty] = useState(1);
   const [step, setStep] = useState<null | "confirm" | "more">(null);
@@ -58,9 +60,22 @@ function Kiosk() {
     toast.success("Pedido enviado! Em breve o garçom trará até você.");
   };
 
-  const confirmExit = (e: FormEvent) => {
+  const confirmExit = async (e: FormEvent) => {
     e.preventDefault();
-    if (exitPin !== adminPin) { toast.error("Senha incorreta"); setExitPin(""); return; }
+    setCheckingPin(true);
+    try {
+      const r = await conferirSenhaAdmin({ data: { senha: exitPin } });
+      if (!r.ok) {
+        registrarErro("OP_SAIDA_KIOSK", `Mesa ${table}`, { silencioso: true });
+        toast.error(r.erro);
+        setExitPin("");
+        return;
+      }
+    } catch (err) {
+      registrarErro("REDE_CONECTOR_OFFLINE", err instanceof Error ? err.message : String(err));
+      return;
+    } finally { setCheckingPin(false); }
+    setExitPin("");
     setExitOpen(false);
     toast.success("Autoatendimento encerrado.");
     nav({ to: "/" });
@@ -73,11 +88,11 @@ function Kiosk() {
           <form onSubmit={confirmExit} className="w-full max-w-sm rounded-2xl border border-border bg-card p-6">
             <LogOut className="h-10 w-10 text-primary" />
             <h2 className="mt-3 font-display text-2xl font-bold">Encerrar autoatendimento</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Digite a senha do gerente ou administrador cadastrado no FAST (demo: {adminPin}).</p>
+            <p className="mt-2 text-sm text-muted-foreground">Digite a senha do administrador do FastMobile.</p>
             <input type="password" inputMode="numeric" autoFocus value={exitPin} onChange={(e) => setExitPin(e.target.value)} placeholder="Senha" className="mt-4 w-full rounded-xl border border-border bg-background px-4 py-3 text-lg" />
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button type="button" onClick={() => setExitOpen(false)} className="rounded-xl bg-secondary py-3 font-semibold">Cancelar</button>
-              <button type="submit" disabled={!exitPin} className="rounded-xl bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-50">Confirmar</button>
+              <button type="submit" disabled={!exitPin || checkingPin} className="rounded-xl bg-primary py-3 font-semibold text-primary-foreground disabled:opacity-50">Confirmar</button>
             </div>
           </form>
         </div>

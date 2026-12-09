@@ -7,7 +7,8 @@ export type Table = { id: number; status: TableStatus; openedAt?: number | undef
 export type LineItem = { uid: string; productId: string; name: string; qty: number; unit: number; addons: string[]; notes: string };
 export type Ticket = { id: string; tableId: number; sector: Sector; items: LineItem[]; status: "novo" | "preparando" | "pronto"; createdAt: number; waiter: string };
 
-export type Config = { host: string; port: number; demo: boolean; kioskTable: number | null; adminPin: string };
+/** Preferências deste aparelho. A conexão com o FAST fica no servidor (data/config.json). */
+export type Config = { kioskTable: number | null };
 
 type State = {
   waiter: string | null;
@@ -56,7 +57,7 @@ export const useStore = create<State>()(
   persist(
     (set, get) => ({
       waiter: null,
-      config: { host: "192.168.0.10", port: 8090, demo: true, kioskTable: null, adminPin: "0000" },
+      config: { kioskTable: null },
       setConfig: (c) => set((s) => ({ config: { ...s.config, ...c } })),
       ...initial(),
       login: (name) => set({ waiter: name }),
@@ -104,7 +105,15 @@ export const useStore = create<State>()(
         })),
       reset: () => set({ ...initial() }),
     }),
-    { name: "fast-mobile-demo", skipHydration: true },
+    {
+      name: "fast-mobile-demo",
+      skipHydration: true,
+      // Descarta campos antigos (host, porta, PIN) que agora ficam no servidor.
+      merge: (salvo, atual) => {
+        const s = (salvo ?? {}) as Partial<State>;
+        return { ...atual, ...s, config: { kioskTable: s.config?.kioskTable ?? null } };
+      },
+    },
   ),
 );
 

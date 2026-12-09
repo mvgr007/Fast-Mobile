@@ -1,0 +1,106 @@
+// @vitest-environment node
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { criarToken, reiniciarBloqueio, tokenValido, verificarSenha } from "@/server/auth.server";
+import {
+  SENHA_ADMIN_PADRAO,
+  atualizarConfig,
+  conferirSenha,
+  descreverServidor,
+  gerarHashSenha,
+  lerConfig,
+  type ConexaoFast,
+} from "@/server/config.server";
+import { montarConfigMssql, testarConexao, validarConexao } from "@/server/fast-db.server";
+
+const conexao: ConexaoFast = {
+  servidor: "192.168.0.10",
+  instancia: "",
+  porta: 1433,
+  banco: "FAST",
+  usuario: "fastmobile",
+  senha: "segredo",
+  criptografar: false,
+};
+
+let pasta: string;
+beforeAll(async () => {
+  pasta = await mkdtemp(path.join(os.tmpdir(), "fastmobile-"));
+  process.env["FASTMOBILE_DATA_DIR"] = pasta;
+});
+afterAll(async () => {
+  delete process.env["FASTMOBILE_DATA_DIR"];
+  await rm(pasta, { recursive: true, force: true });
+});
+
+describe("senha do administrador", () => {
+  it("guarda só o hash e confere a senha", () => {
+    const hash = gerarHashSenha("1234");
+    expect(hash).not.toContain("1234");
+    expect(conferirSenha("1234", hash)).toBe(true);
+    expect(conferirSenha("4321", hash)).toBe(false);
+  });
+
+  it("bloqueia após 5 tentativas erradas", async () => {
+    reiniciarBloqueio();
+    const agora = Date.now();
+    for (let i = 0; i < 5; i++) expect((await verificarSenha("errada", agora)).ok).toBe(false);
+    const bloqueado = await verificarSenha(SENHA_ADMIN_PADRAO, agora + 1000);
+    expect(bloqueado).toEqual({ ok: false, erro: expect.stringContaining("Muitas tentativas") });
+    expect((await verificarSenha(SENHA_ADMIN_PADRAO, agora + 61_000)).ok).toBe(true);
+  });
+});
+
+describe("sessão de administrador", () => {
+  it("aceita token íntegro e recusa adulterado, de outro segredo ou expirado", () => {
+    const agora = Date.now();
+    const token = criarToken("a", agora);
+    expect(tokenValido("a", token, agora)).toBe(true);
+    expect(tokenValido("b", token, agora)).toBe(false);
+    expect(tokenValido("a", token.replace(/.$/, (c) => (c === "0" ? "1" : "0")), agora)).toBe(false);
+    expect(tokenValido("a", token, agora + 31 * 60_000)).toBe(false);
+    expect(tokenValido("a", undefined, agora)).toBe(false);
+  });
+});
+
+describe("arquivo de configuração", () => {
+  it("cria data/config.json em modo demo com a senha padrão e grava alterações", async () => {
+    const inicial = await lerConfig();
+    expect(inicial.modo).toBe("demo");
+    expect(conferirSenha(SENHA_ADMIN_PADRAO, inicial.adminSenhaHash)).toBe(true);
+
+    await atualizarConfig((c) => ({ ...c, modo: "fast", conexao }));
+    const gravado = JSON.parse(await readFile(path.join(pasta, "config.json"), "utf8"));
+    expect(gravado.modo).toBe("fast");
+    expect(gravado.conexao.banco).toBe("FAST");
+  });
+
+  it("descreve o servidor sem expor credenciais", () => {
+    expect(descreverServidor(conexao)).toBe("192.168.0.10:1433");
+    expect(descreverServidor({ ...conexao, instancia: "SQLEXPRESS" })).toBe("192.168.0.10\\SQLEXPRESS");
+  });
+});
+
+describe("conexão com o SQL Server do FAST", () => {
+  it("usa a porta na instância padrão e o nome na instância nomeada", () => {
+    expect(montarConfigMssql(conexao)).toMatchObject({ server: "192.168.0.10", port: 1433, database: "FAST" });
+    const nomeada = montarConfigMssql({ ...conexao, instancia: "SQLEXPRESS" });
+    expect(nomeada.port).toBeUndefined();
+    expect(nomeada.options?.instanceName).toBe("SQLEXPRESS");
+  });
+
+  it("valida campos obrigatórios antes de conectar", async () => {
+    expect(validarConexao({ ...conexao, servidor: " " })).toMatch(/servidor/);
+    expect(validarConexao({ ...conexao, banco: "" })).toMatch(/banco/);
+    expect(await testarConexao({ ...conexao, usuario: "" })).toEqual({ ok: false, erro: expect.stringMatching(/usuário/) });
+  });
+
+  it("explica quando o servidor não aceita conexão", async () => {
+    const r = await testarConexao({ ...conexao, servidor: "127.0.0.1", porta: 1 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.erro).toMatch(/Não foi possível abrir conexão|não respondeu/);
+  }, 15_000);
+});

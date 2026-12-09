@@ -1,13 +1,5 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
-<!-- LOVABLE:END -->
-
+- FastMobile is a web app served from a Node server inside the restaurant's LAN; it acts as one more client of the Insertsoft FAST SQL Server; why: FAST is client-server and browsers cannot talk to SQL Server directly.
+- SQL Server connection parameters and the admin password hash live only on the server, in `data/config.json` (`FASTMOBILE_DATA_DIR` overrides the folder), never in the browser; why: the database password must not reach phones or tablets.
+- Server-only code lives in `src/server/*.server.ts`; browser code calls it only through server functions in `src/server/*.functions.ts`; why: TanStack Start keeps `.server` files out of the client bundle.
 - Demo state lives in a persisted zustand store (src/lib/store.ts) rehydrated client-side in __root; why: prototype without backend, avoids SSR hydration mismatch.
 - Browser and React-boundary failures share a bounded diagnostic formatter that collects only error fields and redacts credentials; why: useful E901 logs without serializing private session/request data.

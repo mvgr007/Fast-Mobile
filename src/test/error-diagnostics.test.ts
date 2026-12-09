@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { detalharErro } from "@/lib/error-diagnostics";
 import { instalarCapturaGlobal, listarLogs } from "@/lib/logger";
-import { reportLovableError } from "@/lib/lovable-error-reporting";
+import { reportarErroDeTela } from "@/lib/error-reporting";
 
 describe("E901 diagnostics", () => {
   beforeEach(() => localStorage.clear());
@@ -36,7 +36,7 @@ describe("E901 diagnostics", () => {
   });
 
   it("records errors handled by the screen boundary", () => {
-    reportLovableError(new Error("Falha na tela"));
+    reportarErroDeTela(new Error("Falha na tela"));
     expect(listarLogs()[0]?.conteudo).toContain("Falha na tela");
   });
 });
