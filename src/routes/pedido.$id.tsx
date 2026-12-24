@@ -23,7 +23,6 @@ function Pedido() {
   const id = Number(Route.useParams().id);
   const nav = useNavigate();
   const cart = useStore((s) => s.carts[id]) ?? [];
-  const waiter = useStore((s) => s.waiter);
   const { addToCart, changeQty, clearCart } = useStore();
   const { tickets } = useSalao();
   const { enviarPedido, enviando, pedirConta } = useAcoesSalao();
@@ -44,7 +43,7 @@ function Pedido() {
 
   const send = async () => {
     const itens = cart.map(({ uid: _uid, ...i }) => i);
-    if (!(await enviarPedido({ pedidoId: pedidoId.current, tableId: id, waiter: waiter ?? "—", itens }))) return;
+    if (!(await enviarPedido({ pedidoId: pedidoId.current, tableId: id, origem: "garcom", itens }))) return;
     pedidoId.current = novoPedidoId();
     clearCart(id);
     setCartOpen(false);

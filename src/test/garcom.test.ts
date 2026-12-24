@@ -1,0 +1,68 @@
+// @vitest-environment node
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { atualizarConfig } from "@/server/config.server";
+import {
+  autenticarGarcom,
+  criarSessaoGarcom,
+  lerSessaoGarcom,
+  reiniciarTentativas,
+} from "@/server/garcom.server";
+
+let pasta: string;
+beforeAll(async () => {
+  pasta = await mkdtemp(path.join(os.tmpdir(), "fastmobile-garcom-"));
+  process.env["FASTMOBILE_DATA_DIR"] = pasta;
+});
+afterAll(async () => {
+  delete process.env["FASTMOBILE_DATA_DIR"];
+  await rm(pasta, { recursive: true, force: true });
+});
+beforeEach(() => reiniciarTentativas());
+
+describe("login do garçom", () => {
+  it("no modo demonstração aceita o usuário de exemplo, sem diferenciar maiúsculas", async () => {
+    await expect(autenticarGarcom(" Carlos ", "1111")).resolves.toEqual({ usuario: "carlos", nome: "Carlos" });
+  });
+
+  it("recusa senha errada, usuário inexistente e campos vazios", async () => {
+    await expect(autenticarGarcom("carlos", "9999")).rejects.toThrow("Usuário ou senha incorretos.");
+    await expect(autenticarGarcom("ninguem", "1111")).rejects.toThrow("Usuário ou senha incorretos.");
+    await expect(autenticarGarcom("", "1111")).rejects.toThrow(/Informe/);
+  });
+
+  it("trava o usuário por 1 minuto após 5 senhas erradas, sem afetar os outros", async () => {
+    const agora = Date.now();
+    for (let i = 0; i < 5; i++) await expect(autenticarGarcom("juliana", "0000", agora)).rejects.toThrow(/incorretos/);
+    await expect(autenticarGarcom("juliana", "2222", agora + 1000)).rejects.toThrow(/Muitas tentativas/);
+    await expect(autenticarGarcom("rafael", "3333", agora + 1000)).resolves.toMatchObject({ nome: "Rafael" });
+    await expect(autenticarGarcom("juliana", "2222", agora + 61_000)).resolves.toMatchObject({ nome: "Juliana" });
+  });
+
+  it("no modo FAST avisa que o login com usuários do FAST ainda não foi ligado", async () => {
+    await atualizarConfig((c) => ({ ...c, modo: "fast" }));
+    await expect(autenticarGarcom("carlos", "1111")).rejects.toThrow(/usuários do FAST/);
+    await atualizarConfig((c) => ({ ...c, modo: "demo" }));
+  });
+});
+
+describe("sessão do garçom", () => {
+  const g = { usuario: "carlos", nome: "Carlos" };
+
+  it("devolve o garçom de um token íntegro e recusa adulterado, de outro segredo ou vencido", () => {
+    const agora = Date.now();
+    const token = criarSessaoGarcom("s1", g, agora);
+    expect(lerSessaoGarcom("s1", token, agora)).toEqual(g);
+    expect(lerSessaoGarcom("s2", token, agora)).toBeNull();
+    expect(lerSessaoGarcom("s1", token, agora + 13 * 60 * 60 * 1000)).toBeNull();
+    expect(lerSessaoGarcom("s1", undefined, agora)).toBeNull();
+
+    // Trocar o nome no token (para lançar pedido em nome de outro) invalida a assinatura.
+    const [, assinatura] = token.split(".");
+    const forjado = Buffer.from(JSON.stringify({ usuario: "rafael", nome: "Rafael", exp: agora + 1e6 })).toString("base64url");
+    expect(lerSessaoGarcom("s1", `${forjado}.${assinatura}`, agora)).toBeNull();
+  });
+});

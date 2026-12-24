@@ -1,14 +1,36 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, ChefHat, LogOut } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { CHAVE_GARCOM, useGarcom } from "@/lib/garcom";
+import { sairGarcom } from "@/server/garcom.functions";
 import { Chamados } from "./Chamados";
 
-/** `chamados={false}` esconde os avisos das mesas (ex.: painel da cozinha). */
-export function AppShell({ title, back, children, chamados = true }: { title: string; back?: ReactNode; children: ReactNode; chamados?: boolean }) {
-  const waiter = useStore((s) => s.waiter);
+/**
+ * `chamados={false}` esconde os avisos das mesas (ex.: painel da cozinha).
+ * `exigeGarcom` (padrão) manda para o login quando não há garçom com sessão aberta.
+ */
+export function AppShell({ title, back, children, chamados = true, exigeGarcom = true }: { title: string; back?: ReactNode; children: ReactNode; chamados?: boolean; exigeGarcom?: boolean }) {
   const logout = useStore((s) => s.logout);
   const nav = useNavigate();
+  const qc = useQueryClient();
+  const { data: garcom, isFetched } = useGarcom();
+  const waiter = garcom?.nome ?? null;
+
+  useEffect(() => {
+    if (exigeGarcom && isFetched && garcom === null) {
+      logout();
+      void nav({ to: "/garcom" });
+    }
+  }, [exigeGarcom, isFetched, garcom, logout, nav]);
+
+  const sair = async () => {
+    await sairGarcom().catch(() => {});
+    logout();
+    qc.setQueryData(CHAVE_GARCOM, null);
+    void nav({ to: "/garcom" });
+  };
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
@@ -26,7 +48,7 @@ export function AppShell({ title, back, children, chamados = true }: { title: st
               <ChefHat className="h-4 w-4" /><span className="hidden sm:inline">Cozinha</span>
             </Link>
             {waiter && (
-              <button onClick={() => { logout(); nav({ to: "/garcom" }); }} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-secondary">
+              <button onClick={sair} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-secondary">
                 <LogOut className="h-4 w-4" /><span className="hidden md:inline">{waiter}</span>
               </button>
             )}

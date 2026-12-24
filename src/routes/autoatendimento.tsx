@@ -65,7 +65,7 @@ function Kiosk() {
   const sent = tableItems(tickets, table);
   const send = async () => {
     const itens = cart.map(({ uid: _uid, ...i }) => i);
-    if (!(await enviarPedido({ pedidoId: pedidoId.current, tableId: table, waiter: "Autoatendimento", itens }))) return;
+    if (!(await enviarPedido({ pedidoId: pedidoId.current, tableId: table, origem: "autoatendimento", itens }))) return;
     pedidoId.current = novoPedidoId();
     clearCart(table);
     setPanel(null);

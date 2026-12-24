@@ -15,11 +15,12 @@ export type Product = {
   addons?: { name: string; price: number }[];
 };
 
+/** Garçons do modo demonstração. No modo FAST, usuário e senha vêm do cadastro do FAST. */
 export const waiters = [
-  { id: "w1", name: "Carlos", pin: "1111" },
-  { id: "w2", name: "Juliana", pin: "2222" },
-  { id: "w3", name: "Rafael", pin: "3333" },
-  { id: "w4", name: "Patrícia", pin: "4444" },
+  { id: "w1", usuario: "carlos", name: "Carlos", pin: "1111" },
+  { id: "w2", usuario: "juliana", name: "Juliana", pin: "2222" },
+  { id: "w3", usuario: "rafael", name: "Rafael", pin: "3333" },
+  { id: "w4", usuario: "patricia", name: "Patrícia", pin: "4444" },
 ];
 
 export const categories = ["Lanches", "Pizzas", "Pratos", "Bebidas", "Sobremesas"];

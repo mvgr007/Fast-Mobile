@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { CHAVE_GARCOM } from "./garcom";
 import { registrarErro } from "./logger";
 import type { LineItem, MotivoChamado, Salao, Ticket } from "./salao-tipos";
 import {
@@ -54,11 +55,13 @@ export function useAcoesSalao() {
       if (e instanceof TypeError) registrarErro("REDE_CONECTOR_OFFLINE", msg);
       else toast.error(msg);
       void qc.invalidateQueries({ queryKey: CHAVE });
+      // Sessão vencida: a tela do garçom confere de novo e volta para o login.
+      if (msg.includes("Sessão do garçom")) void qc.invalidateQueries({ queryKey: CHAVE_GARCOM });
     },
   });
 
   const enviar = useMutation(
-    opcoes((v: { pedidoId: string; tableId: number; waiter: string; itens: Omit<LineItem, "uid">[] }) => lancarPedido({ data: v })),
+    opcoes((v: { pedidoId: string; tableId: number; origem: "garcom" | "autoatendimento"; itens: Omit<LineItem, "uid">[] }) => lancarPedido({ data: v })),
   );
   const ticket = useMutation(opcoes((v: { ticketId: string; status: Ticket["status"] }) => mudarStatusTicket({ data: v })));
   const conta = useMutation(opcoes((tableId: number) => solicitarConta({ data: { tableId } })));

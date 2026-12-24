@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { lerConfig } from "./config.server";
+import { exigirGarcom } from "./garcom.server";
 import {
   atenderChamado,
   atualizarTicket,
@@ -33,11 +34,15 @@ export const lancarPedido = createServerFn({ method: "POST" })
     z.object({
       pedidoId: z.string().min(8).max(64),
       tableId: mesaSchema,
-      waiter: z.string().min(1).max(100),
+      /** Pedido do garçom sai no nome de quem está logado; o do tablet, como "Autoatendimento". */
+      origem: z.enum(["garcom", "autoatendimento"]),
       itens: z.array(itemSchema).min(1).max(200),
     }),
   )
-  .handler(({ data }) => enviarPedido(data.pedidoId, data.tableId, data.waiter, data.itens));
+  .handler(async ({ data }) => {
+    const waiter = data.origem === "autoatendimento" ? "Autoatendimento" : (await exigirGarcom()).nome;
+    return enviarPedido(data.pedidoId, data.tableId, waiter, data.itens);
+  });
 
 export const mudarStatusTicket = createServerFn({ method: "POST" })
   .validator(z.object({ ticketId: z.string().min(1).max(64), status: z.enum(["novo", "preparando", "pronto"]) }))
@@ -45,11 +50,17 @@ export const mudarStatusTicket = createServerFn({ method: "POST" })
 
 export const solicitarConta = createServerFn({ method: "POST" })
   .validator(z.object({ tableId: mesaSchema }))
-  .handler(({ data }) => pedirConta(data.tableId));
+  .handler(async ({ data }) => {
+    await exigirGarcom();
+    return pedirConta(data.tableId);
+  });
 
 export const liberarMesa = createServerFn({ method: "POST" })
   .validator(z.object({ tableId: mesaSchema }))
-  .handler(({ data }) => fecharMesa(data.tableId));
+  .handler(async ({ data }) => {
+    await exigirGarcom();
+    return fecharMesa(data.tableId);
+  });
 
 export const chamarAtendimento = createServerFn({ method: "POST" })
   .validator(z.object({ tableId: mesaSchema, motivo: z.enum(["atendimento", "conta"]) }))
@@ -57,7 +68,10 @@ export const chamarAtendimento = createServerFn({ method: "POST" })
 
 export const concluirChamado = createServerFn({ method: "POST" })
   .validator(z.object({ chamadoId: z.string().min(1).max(64) }))
-  .handler(({ data }) => atenderChamado(data.chamadoId));
+  .handler(async ({ data }) => {
+    await exigirGarcom();
+    return atenderChamado(data.chamadoId);
+  });
 
 export const reiniciarDemo = createServerFn({ method: "POST" }).handler(async () => {
   const { modo } = await lerConfig();
