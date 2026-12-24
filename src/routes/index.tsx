@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { UserRound, Tablet, Settings, Maximize, LogOut } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { obterStatusServidor } from "@/server/admin.functions";
-import { entrarTelaCheia, telaCheiaDisponivel, tentarFecharApp } from "@/lib/tela-cheia";
+import { abertoComoApp, entrarTelaCheia, telaCheiaDisponivel, tentarFecharApp } from "@/lib/tela-cheia";
 import { sairGarcom } from "@/server/garcom.functions";
 import { CHAVE_GARCOM } from "@/lib/garcom";
 
@@ -87,14 +87,51 @@ function ModeChoice() {
   );
 }
 
+type Aparelho = "iphone" | "android" | "navegador";
+
+function detectarAparelho(): Aparelho {
+  if (!abertoComoApp()) return "navegador";
+  const ua = navigator.userAgent;
+  // iPad recente se identifica como Mac, mas tem toque.
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  return ios ? "iphone" : "android";
+}
+
+const PASSOS: Record<Aparelho, string[]> = {
+  iphone: [
+    "Encoste o dedo na borda de baixo da tela e arraste devagar até o meio, sem soltar logo.",
+    "Aparecem os apps abertos, lado a lado.",
+    "Empurre o FAST Mobile para cima. Pronto, ele fecha.",
+  ],
+  android: [
+    "Toque no botão de apps abertos (o quadradinho ou as três barras ao lado do botão de início). Se o aparelho não tiver botões, arraste o dedo da borda de baixo até o meio da tela e segure.",
+    "Aparecem os apps abertos, lado a lado.",
+    "Empurre o FAST Mobile para cima. Pronto, ele fecha.",
+  ],
+  navegador: ["Feche esta aba do navegador (no X da aba)."],
+};
+
 function Saiu({ onVoltar }: { onVoltar: () => void }) {
+  const [aparelho] = useState(detectarAparelho);
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6 text-center text-foreground">
+    <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
       <div className="max-w-sm">
-        <span className="rounded-md bg-primary px-3 py-1 font-display text-sm font-bold tracking-widest text-primary-foreground">FAST</span>
-        <h1 className="mt-4 font-display text-3xl font-bold">Até logo!</h1>
-        <p className="mt-3 text-muted-foreground">Você saiu do FAST Mobile. Para fechar, abra os apps recentes do aparelho e deslize o FAST Mobile para cima.</p>
-        <button onClick={onVoltar} className="mt-8 rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground">Voltar ao início</button>
+        <div className="text-center">
+          <span className="rounded-md bg-primary px-3 py-1 font-display text-sm font-bold tracking-widest text-primary-foreground">FAST</span>
+          <h1 className="mt-4 font-display text-3xl font-bold">Até logo!</h1>
+          <p className="mt-3 text-muted-foreground">Você já saiu: seu usuário foi desconectado deste aparelho. Só falta fechar o app:</p>
+        </div>
+        <ol className="mt-6 space-y-3">
+          {PASSOS[aparelho].map((passo, i) => (
+            <li key={i} className="flex gap-3 rounded-xl border border-border bg-card p-3">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">{i + 1}</span>
+              <span>{passo}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-8 text-center">
+          <button onClick={onVoltar} className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground">Voltar ao início</button>
+        </div>
       </div>
     </div>
   );
