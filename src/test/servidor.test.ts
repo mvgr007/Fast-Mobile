@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { criarToken, reiniciarBloqueio, tokenValido, verificarSenha } from "@/server/auth.server";
 import {
@@ -76,6 +76,19 @@ describe("arquivo de configuração", () => {
     const gravado = JSON.parse(await readFile(path.join(pasta, "config.json"), "utf8"));
     expect(gravado.modo).toBe("fast");
     expect(gravado.conexao.banco).toBe("FAST");
+  });
+
+  it("volta à senha padrão quando o hash é apagado do arquivo", async () => {
+    const arquivo = path.join(pasta, "config.json");
+    const atual = JSON.parse(await readFile(arquivo, "utf8"));
+    await writeFile(arquivo, JSON.stringify({ ...atual, adminSenhaHash: "" }));
+    vi.resetModules();
+    const config = await import("@/server/config.server");
+    const lida = await config.lerConfig();
+    expect(config.conferirSenha(SENHA_ADMIN_PADRAO, lida.adminSenhaHash)).toBe(true);
+    expect(lida.modo).toBe("fast");
+    const gravado = JSON.parse(await readFile(arquivo, "utf8"));
+    expect(gravado.adminSenhaHash).not.toBe("");
   });
 
   it("descreve o servidor sem expor credenciais", () => {

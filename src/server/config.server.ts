@@ -87,6 +87,9 @@ export async function lerConfig(): Promise<ConfigServidor> {
       ...bruto,
       versao: 1,
       conexao: { ...CONEXAO_PADRAO, ...bruto.conexao },
+      // Campo apagado ou deixado vazio volta ao padrão (senha 0000 / novo segredo).
+      adminSenhaHash: bruto.adminSenhaHash || base.adminSenhaHash,
+      segredoSessao: bruto.segredoSessao || base.segredoSessao,
     };
     // Arquivo editado à mão sem hash ou segredo: completa e regrava.
     if (!bruto.adminSenhaHash || !bruto.segredoSessao) await gravarConfig(cache);
