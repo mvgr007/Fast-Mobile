@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { UserRound, Tablet, Settings, Maximize } from "lucide-react";
+import { UserRound, Tablet, Settings, Maximize, LogOut } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { obterStatusServidor } from "@/server/admin.functions";
-import { entrarTelaCheia, telaCheiaDisponivel } from "@/lib/tela-cheia";
+import { entrarTelaCheia, telaCheiaDisponivel, tentarFecharApp } from "@/lib/tela-cheia";
+import { sairGarcom } from "@/server/garcom.functions";
+import { CHAVE_GARCOM } from "@/lib/garcom";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -25,6 +27,19 @@ function ModeChoice() {
   // Só no navegador: no servidor não há document, e o ícone da tela inicial já abre sem barra.
   const [podeTelaCheia, setPodeTelaCheia] = useState(false);
   useEffect(() => setPodeTelaCheia(telaCheiaDisponivel()), []);
+  const logout = useStore((s) => s.logout);
+  const queryClient = useQueryClient();
+  const [saiu, setSaiu] = useState(false);
+  const [saindo, setSaindo] = useState(false);
+  async function sair() {
+    setSaindo(true);
+    // Encerra a sessão do garçom neste aparelho antes de fechar.
+    await sairGarcom().catch(() => {});
+    logout();
+    queryClient.removeQueries({ queryKey: CHAVE_GARCOM });
+    if (await tentarFecharApp()) setSaiu(true);
+    setSaindo(false);
+  }
   const { data: status, isError } = useQuery({ queryKey: ["status-servidor"], queryFn: () => obterStatusServidor() });
   const rotulo = isError
     ? "Servidor FastMobile indisponível"
@@ -33,8 +48,13 @@ function ModeChoice() {
       : status.modo === "demo"
         ? "Modo demonstração"
         : `FAST: ${status.banco} em ${status.servidor}`;
+  if (saiu) return <Saiu onVoltar={() => setSaiu(false)} />;
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
+    <div className="relative flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
+      <button onClick={sair} disabled={saindo}
+        className="absolute right-4 top-4 flex items-center gap-2 rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:border-destructive hover:text-destructive disabled:opacity-50">
+        <LogOut className="h-5 w-5" />{saindo ? "Saindo…" : "Sair"}
+      </button>
       <div className="w-full max-w-3xl">
         <div className="mb-10 text-center">
           <span className="rounded-md bg-primary px-3 py-1 font-display text-sm font-bold tracking-widest text-primary-foreground">FAST</span>
@@ -62,6 +82,19 @@ function ModeChoice() {
             <button onClick={entrarTelaCheia} className="flex items-center gap-1 rounded-lg px-3 py-2 hover:bg-secondary"><Maximize className="h-4 w-4" />Tela cheia</button>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function Saiu({ onVoltar }: { onVoltar: () => void }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background p-6 text-center text-foreground">
+      <div className="max-w-sm">
+        <span className="rounded-md bg-primary px-3 py-1 font-display text-sm font-bold tracking-widest text-primary-foreground">FAST</span>
+        <h1 className="mt-4 font-display text-3xl font-bold">Até logo!</h1>
+        <p className="mt-3 text-muted-foreground">Você saiu do FAST Mobile. Para fechar, abra os apps recentes do aparelho e deslize o FAST Mobile para cima.</p>
+        <button onClick={onVoltar} className="mt-8 rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground">Voltar ao início</button>
       </div>
     </div>
   );

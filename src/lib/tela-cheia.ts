@@ -22,3 +22,16 @@ export function entrarTelaCheia() {
   if (!telaCheiaDisponivel() || document.fullscreenElement) return;
   void document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
 }
+
+/**
+ * Tenta fechar o app. O navegador só deixa uma página se fechar em alguns casos
+ * (ex.: aberta pelo ícone no Android com pouco histórico); no iPhone e numa aba
+ * comum ele ignora. Resolve `true` se a página continuou aberta.
+ */
+export async function tentarFecharApp(): Promise<boolean> {
+  if (typeof window === "undefined") return true;
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  window.close();
+  await new Promise((r) => setTimeout(r, 400));
+  return !window.closed;
+}
