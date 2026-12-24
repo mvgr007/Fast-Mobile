@@ -6,6 +6,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group"
+      // Arrastar para os lados (ou para cima) fecha o aviso, como as notificações do celular.
+      swipeDirections={["left", "right", "top"]}
       toastOptions={{
         classNames: {
           toast:
