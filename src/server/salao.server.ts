@@ -41,8 +41,8 @@ export function salaoDemonstracao(agora = Date.now()): Persistido {
     tickets: [
       t(3, "cozinha", [item("p3", 2), item("p4", 1)], "preparando", 20, "Carlos"),
       t(3, "bar", [item("p12", 2)], "pronto", 30, "Carlos"),
-      t(7, "cozinha", [item("p9", 1), item("p15", 2)], "pronto", 70, "Juliana"),
-      t(7, "bar", [item("p13", 3), item("p14", 1)], "pronto", 75, "Juliana"),
+      t(7, "cozinha", [item("p9", 1), item("p15", 2)], "entregue", 70, "Juliana"),
+      t(7, "bar", [item("p13", 3), item("p14", 1)], "entregue", 75, "Juliana"),
       t(12, "cozinha", [item("p5", 1)], "novo", 4, "Rafael"),
       t(12, "bar", [item("p10", 3)], "novo", 4, "Rafael"),
     ],
@@ -143,11 +143,31 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
   });
 }
 
-export async function atualizarTicket(ticketId: string, status: Ticket["status"]): Promise<Salao> {
+/** Andamento na cozinha: novo → preparando → pronto. A entrega é do garçom (marcarEntregue). */
+export async function atualizarTicket(ticketId: string, status: Exclude<Ticket["status"], "entregue">): Promise<Salao> {
   return alterar((s) => {
     const t = s.tickets.find((x) => x.id === ticketId);
     if (!t) throw new ErroSalao("Pedido não encontrado. Ele pode ter sido finalizado em outro aparelho.");
+    if (t.status === "entregue") throw new ErroSalao("Este pedido já foi entregue na mesa.");
     t.status = status;
+  });
+}
+
+/**
+ * Garçom levou o pedido pronto à mesa: sai do monitor da cozinha e continua na conta.
+ * Dois garçons tocando "Entregue" no mesmo pedido não é erro.
+ */
+export async function marcarEntregue(ticketId: string, garcom: string): Promise<Salao> {
+  const s = await carregar();
+  const t = s.tickets.find((x) => x.id === ticketId);
+  if (!t) throw new ErroSalao("Pedido não encontrado. Ele pode ter sido finalizado em outro aparelho.");
+  if (t.status === "entregue") return publico(s);
+  if (t.status !== "pronto") throw new ErroSalao("Este pedido ainda não está pronto na cozinha.");
+  return alterar((s) => {
+    const x = s.tickets.find((y) => y.id === ticketId)!;
+    x.status = "entregue";
+    x.deliveredAt = Date.now();
+    x.deliveredBy = garcom;
   });
 }
 

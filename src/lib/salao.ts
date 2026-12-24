@@ -8,6 +8,7 @@ import {
   buscarSalao,
   chamarAtendimento,
   concluirChamado,
+  entregarTicket,
   lancarPedido,
   liberarMesa,
   mudarStatusTicket,
@@ -63,7 +64,8 @@ export function useAcoesSalao() {
   const enviar = useMutation(
     opcoes((v: { pedidoId: string; tableId: number; origem: "garcom" | "autoatendimento"; itens: Omit<LineItem, "uid">[] }) => lancarPedido({ data: v })),
   );
-  const ticket = useMutation(opcoes((v: { ticketId: string; status: Ticket["status"] }) => mudarStatusTicket({ data: v })));
+  const ticket = useMutation(opcoes((v: { ticketId: string; status: Exclude<Ticket["status"], "entregue"> }) => mudarStatusTicket({ data: v })));
+  const entregar = useMutation(opcoes((ticketId: string) => entregarTicket({ data: { ticketId } })));
   const conta = useMutation(opcoes((tableId: number) => solicitarConta({ data: { tableId } })));
   const fechar = useMutation(opcoes((tableId: number) => liberarMesa({ data: { tableId } })));
   const reiniciar = useMutation(opcoes(() => reiniciarDemo()));
@@ -79,6 +81,7 @@ export function useAcoesSalao() {
     enviarPedido: ok(enviar.mutateAsync),
     enviando: enviar.isPending,
     mudarTicket: ticket.mutate,
+    marcarEntregue: entregar.mutate,
     pedirConta: ok(conta.mutateAsync),
     fecharMesa: ok(fechar.mutateAsync),
     reiniciarDemo: () => reiniciar.mutate(),

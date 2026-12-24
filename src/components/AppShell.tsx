@@ -6,6 +6,7 @@ import { useStore } from "@/lib/store";
 import { CHAVE_GARCOM, useGarcom } from "@/lib/garcom";
 import { sairGarcom } from "@/server/garcom.functions";
 import { Chamados } from "./Chamados";
+import { ProntosParaEntregar } from "./ProntosParaEntregar";
 
 /**
  * `chamados={false}` esconde os avisos das mesas (ex.: painel da cozinha).
@@ -55,6 +56,7 @@ export function AppShell({ title, back, children, chamados = true, exigeGarcom =
           </nav>
         </div>
         {chamados && <Chamados />}
+        {chamados && <ProntosParaEntregar />}
       </header>
       <main className="mx-auto max-w-6xl px-4 py-5">{children}</main>
     </div>

@@ -10,9 +10,12 @@ export type Ticket = {
   tableId: number;
   sector: Sector;
   items: LineItem[];
-  status: "novo" | "preparando" | "pronto";
+  /** "entregue": o garçom levou à mesa; some do monitor da cozinha, mas continua na conta. */
+  status: "novo" | "preparando" | "pronto" | "entregue";
   createdAt: number;
   waiter: string;
+  deliveredAt?: number | undefined;
+  deliveredBy?: string | undefined;
 };
 
 /** Pedido de atenção feito pelo tablet da mesa: chamar o garçom ou pedir a conta. */

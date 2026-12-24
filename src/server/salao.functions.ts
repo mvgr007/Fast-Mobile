@@ -9,6 +9,7 @@ import {
   chamarGarcom,
   enviarPedido,
   fecharMesa,
+  marcarEntregue,
   obterSalao,
   pedirConta,
   reiniciarDemonstracao,
@@ -47,6 +48,10 @@ export const lancarPedido = createServerFn({ method: "POST" })
 export const mudarStatusTicket = createServerFn({ method: "POST" })
   .validator(z.object({ ticketId: z.string().min(1).max(64), status: z.enum(["novo", "preparando", "pronto"]) }))
   .handler(({ data }) => atualizarTicket(data.ticketId, data.status));
+
+export const entregarTicket = createServerFn({ method: "POST" })
+  .validator(z.object({ ticketId: z.string().min(1).max(64) }))
+  .handler(async ({ data }) => marcarEntregue(data.ticketId, (await exigirGarcom()).nome));
 
 export const solicitarConta = createServerFn({ method: "POST" })
   .validator(z.object({ tableId: mesaSchema }))

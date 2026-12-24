@@ -18,10 +18,12 @@ export const Route = createFileRoute("/cozinha")({
   component: Cozinha,
 });
 
-const cols: { key: Ticket["status"]; label: string; next?: Ticket["status"]; action?: string }[] = [
+type Etapa = Exclude<Ticket["status"], "entregue">;
+// Pedidos entregues pelo garçom saem do monitor (continuam na conta da mesa).
+const cols: { key: Etapa; label: string; next?: Etapa; action?: string; dica?: string }[] = [
   { key: "novo", label: "Novos", next: "preparando", action: "Iniciar preparo" },
   { key: "preparando", label: "Preparando", next: "pronto", action: "Marcar pronto" },
-  { key: "pronto", label: "Prontos" },
+  { key: "pronto", label: "Prontos", dica: "Sai daqui quando o garçom marca como entregue." },
 ];
 
 function Cozinha() {
@@ -49,6 +51,7 @@ function Cozinha() {
           return (
             <div key={c.key} className="rounded-2xl bg-secondary/50 p-3">
               <h2 className="mb-3 flex items-center justify-between px-1 font-display font-semibold">{c.label}<span className="rounded-full bg-background px-2 text-sm">{items.length}</span></h2>
+              {c.dica && <p className="-mt-1 mb-3 px-1 text-xs text-muted-foreground">{c.dica}</p>}
               <div className="space-y-3">
                 {items.map((t) => {
                   const m = minutesSince(t.createdAt);

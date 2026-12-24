@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { tableItems } from "@/lib/salao-tipos";
 import {
   atenderChamado,
   atualizarTicket,
@@ -11,6 +12,7 @@ import {
   descartarCache,
   enviarPedido,
   fecharMesa,
+  marcarEntregue,
   obterSalao,
   pedirConta,
   reiniciarDemonstracao,
@@ -75,6 +77,19 @@ describe("salão compartilhado", () => {
     expect(recarregado.tables.find((t) => t.id === 8)?.status).toBe("ocupada");
     const arquivo = JSON.parse(await readFile(path.join(pasta, "salao.json"), "utf8"));
     expect(arquivo.pedidosRecebidos).toContain("pedido-0005");
+  });
+
+  it("garçom marca como entregue só o que está pronto; sai da cozinha e continua na conta", async () => {
+    const s = await enviarPedido("pedido-entrega", 9, "Rafael", [burger]);
+    const t = s.tickets.find((x) => x.tableId === 9)!;
+    await expect(marcarEntregue(t.id, "Rafael")).rejects.toThrow(/ainda não está pronto/);
+    await atualizarTicket(t.id, "pronto");
+    const entregue = await marcarEntregue(t.id, "Carlos");
+    expect(entregue.tickets.find((x) => x.id === t.id)).toMatchObject({ status: "entregue", deliveredBy: "Carlos" });
+    expect(tableItems(entregue.tickets, 9).map((i) => i.name)).toContain("X-Burger");
+    // Segundo toque em "Entregue" não dá erro; a cozinha não consegue voltar o status.
+    await expect(marcarEntregue(t.id, "Rafael")).resolves.toBeTruthy();
+    await expect(atualizarTicket(t.id, "preparando")).rejects.toThrow(/já foi entregue/);
   });
 
   it("registra chamado do tablet sem duplicar e o garçom atende", async () => {
