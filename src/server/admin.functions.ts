@@ -13,6 +13,7 @@ import {
   type ConexaoFast,
 } from "./config.server";
 import { fecharPool, testarConexao, validarConexao } from "./fast-db.server";
+import { lerServicosFast } from "./servicos.server";
 
 /**
  * Funções de servidor da tela de configurações. O navegador só recebe dados
@@ -132,6 +133,22 @@ export const salvarConfigConexao = createServerFn({ method: "POST" })
     await fecharPool();
     return { ok: true as const };
   });
+
+/**
+ * Conferência: serviços de D38_SERVICOS_CONTAS como estão no banco, usando a conexão salva.
+ * Funciona também no modo demonstração, para conferir antes de trocar para o banco do FAST.
+ */
+export const conferirServicosFast = createServerFn({ method: "GET" }).handler(async () => {
+  await exigirAdmin();
+  const { conexao } = await lerConfig();
+  const invalido = validarConexao(conexao);
+  if (invalido) return { ok: false as const, erro: `Salve a conexão com o banco do FAST primeiro. ${invalido}` };
+  try {
+    return { ok: true as const, linhas: await lerServicosFast() };
+  } catch (e) {
+    return { ok: false as const, erro: e instanceof Error ? e.message : String(e) };
+  }
+});
 
 export const alterarSenhaAdmin = createServerFn({ method: "POST" })
   .validator(z.object({ nova: z.string().min(4, "A senha precisa ter ao menos 4 caracteres.").max(256) }))

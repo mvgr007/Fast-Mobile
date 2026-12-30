@@ -135,3 +135,15 @@ describe("conexão com o SQL Server do FAST", () => {
     if (!r.ok) expect(r.erro).toMatch(/Não foi possível abrir conexão|não respondeu/);
   }, 15_000);
 });
+
+describe("serviços do FAST (D38_SERVICOS_CONTAS)", () => {
+  it("converte a linha do banco no serviço que o garçom lança", async () => {
+    const { servicoDaLinha } = await import("@/server/servicos.server");
+    const base = { D38_TIPO: "S", D38_TIPO_VALOR: "V", D38_HABILITA_SERVICO: null, D38_LANCTO_AUTOMATICO: "N" };
+    expect(servicoDaLinha({ ...base, D38_CODIGO: 7, D38_NOME: " COUVERT ARTISTICO  ", D38_VALOR: 15, D38_OBS: " Por pessoa ", D38_QTDE_PADRAO: 1 }))
+      .toEqual({ id: "7", name: "COUVERT ARTISTICO", price: 15, desc: "Por pessoa", qtdPadrao: 1 });
+    // Campos opcionais vazios no FAST: preço zero, sem descrição, quantidade escolhida pelo garçom.
+    expect(servicoDaLinha({ ...base, D38_CODIGO: 8, D38_NOME: "ROLHA", D38_VALOR: null, D38_OBS: "  ", D38_QTDE_PADRAO: 0 }))
+      .toEqual({ id: "8", name: "ROLHA", price: 0, desc: undefined, qtdPadrao: undefined });
+  });
+});

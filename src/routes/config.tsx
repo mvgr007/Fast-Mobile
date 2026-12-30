@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, CheckCircle2, Database, KeyRound, Loader2, Lock, LogOut, Tablet, Tag } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Database, KeyRound, ListChecks, Loader2, Lock, LogOut, Tablet, Tag } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -10,6 +10,7 @@ import { NOME_PADRAO, SUGESTOES_NOME, termos, type NomeAtendimento } from "@/lib
 import { CHAVE_NOME_ATENDIMENTO, useTermo } from "@/lib/use-termo";
 import {
   alterarSenhaAdmin,
+  conferirServicosFast,
   entrarAdmin,
   obterConfigConexao,
   obterNomeAtendimento,
@@ -209,6 +210,8 @@ function Painel({ inicial, aoSair, aoExpirar }: { inicial: ConfigConexao; aoSair
         </button>
       </section>
 
+      <ServicosDoFast aoFalhar={tratarFalha} />
+
       <NomeDoAtendimento aoFalhar={tratarFalha} />
 
       <section className={card}>
@@ -225,6 +228,56 @@ function Painel({ inicial, aoSair, aoExpirar }: { inicial: ConfigConexao; aoSair
       <Link to="/logs" className="block w-full rounded-xl border border-border py-3 text-center font-semibold">Ver arquivos de log</Link>
       <button onClick={sair} className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-muted-foreground hover:text-foreground"><LogOut className="h-4 w-4" />Sair da área de administrador</button>
     </div>
+  );
+}
+
+type ResultadoServicos = Awaited<ReturnType<typeof conferirServicosFast>>;
+
+/** Mostra D38_SERVICOS_CONTAS como está no banco, para conferir antes de usar com os garçons. */
+function ServicosDoFast({ aoFalhar }: { aoFalhar: (e: unknown) => void }) {
+  const [resultado, setResultado] = useState<ResultadoServicos | null>(null);
+  const [lendo, setLendo] = useState(false);
+  const ler = async () => {
+    setLendo(true);
+    try { setResultado(await conferirServicosFast()); } catch (e) { aoFalhar(e); } finally { setLendo(false); }
+  };
+  const valor = (v: number | null) => (v ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  return (
+    <section className={card}>
+      <h2 className="flex items-center gap-2 font-display text-xl font-semibold"><ListChecks className="h-5 w-5 text-primary" />Serviços do FAST</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Lê os serviços cadastrados no FAST (couvert, couvert artístico...) usando a conexão salva. Só leitura.</p>
+      <button type="button" onClick={ler} disabled={lendo} className="mt-4 flex items-center gap-2 rounded-xl bg-secondary px-5 py-3 font-semibold">
+        {lendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />} Conferir serviços
+      </button>
+      {resultado && !resultado.ok && <p className="mt-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{resultado.erro}</p>}
+      {resultado?.ok && (
+        resultado.linhas.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nenhum serviço cadastrado no FAST.</p> : (
+          <div className="mt-3 overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-secondary text-muted-foreground">
+                <tr>{["Cód.", "Nome", "Valor", "Tipo", "Tipo valor", "Habilita", "Lanç. auto", "Qtde"].map((h) => <th key={h} className="whitespace-nowrap px-2 py-2 font-semibold">{h}</th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {resultado.linhas.map((l) => (
+                  <tr key={l.D38_CODIGO}>
+                    <td className="px-2 py-2">{l.D38_CODIGO}</td>
+                    <td className="px-2 py-2 font-medium">{l.D38_NOME}</td>
+                    <td className="whitespace-nowrap px-2 py-2">{valor(l.D38_VALOR)}</td>
+                    <td className="px-2 py-2">{l.D38_TIPO}</td>
+                    <td className="px-2 py-2">{l.D38_TIPO_VALOR ?? "—"}</td>
+                    <td className="px-2 py-2">{l.D38_HABILITA_SERVICO ?? "—"}</td>
+                    <td className="px-2 py-2">{l.D38_LANCTO_AUTOMATICO}</td>
+                    <td className="px-2 py-2">{l.D38_QTDE_PADRAO ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="bg-secondary px-2 py-2 text-xs text-muted-foreground">{resultado.linhas.length} serviço(s). No modo "Banco do FAST", é esta lista que o garçom vê.</p>
+          </div>
+        )
+      )}
+    </section>
   );
 }
 

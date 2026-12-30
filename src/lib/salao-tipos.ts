@@ -26,7 +26,14 @@ export type Chamado = { id: string; tableId: number; motivo: MotivoChamado; crea
  * Serviço cadastrado no FAST (couvert, couvert artístico, taxa de rolha...).
  * Não passa pela cozinha: entra direto na conta da mesa. No FAST, vai para D48_LANCTO_ORCAMENTO_OUTROS.
  */
-export type Servico = { id: string; name: string; price: number; desc?: string | undefined };
+export type Servico = {
+  id: string;
+  name: string;
+  price: number;
+  desc?: string | undefined;
+  /** Quantidade sugerida ao abrir (D38_QTDE_PADRAO no FAST). */
+  qtdPadrao?: number | undefined;
+};
 export type LancamentoServico = {
   id: string;
   tableId: number;

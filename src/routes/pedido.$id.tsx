@@ -196,7 +196,7 @@ function ListaServicos({ servicos, carregando, erro, onEscolher }: { servicos: S
 
 /** Serviço vai direto para a conta, sem carrinho e sem passar pela cozinha. */
 function ServicoSheet({ s, termo, enviando, onClose, onConfirmar }: { s: Servico; termo: Termos; enviando: boolean; onClose: () => void; onConfirmar: (s: Servico, qty: number, lancamentoId: string) => void }) {
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState(s.qtdPadrao ?? 1);
   // Mesmo id se o garçom tocar de novo depois de uma falha de rede: o servidor não lança duas vezes.
   const lancamentoId = useRef(novoPedidoId());
   return (
