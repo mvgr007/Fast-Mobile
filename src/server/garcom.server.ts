@@ -54,9 +54,17 @@ const SQL_FUNCIONARIO = `
 
 type LinhaFuncionario = { D1_CODIGO: number; D1_NOMEFANTASIA: string; D1_SENHA: string | null };
 
+const temSenha = (l: LinhaFuncionario) => !!l.D1_SENHA?.trim();
+
 /** Escolhe o funcionário cuja senha confere. Separado da consulta para poder testar sem banco. */
 export function conferirFuncionario(linhas: LinhaFuncionario[], senha: string): Garcom | null {
-  const certos = linhas.filter((l) => l.D1_SENHA && iguais(senha, l.D1_SENHA));
+  // Usuário encontrado, mas sem senha no FAST: avisa em vez de dizer "senha incorreta",
+  // porque nenhuma senha vai funcionar até alguém cadastrar uma no FAST.
+  const primeiro = linhas[0];
+  if (primeiro && !linhas.some(temSenha)) {
+    throw new ErroLogin(`O usuário ${primeiro.D1_NOMEFANTASIA.trim()} não tem senha cadastrada. A senha deve ser cadastrada no FAST.`);
+  }
+  const certos = linhas.filter((l) => temSenha(l) && iguais(senha, l.D1_SENHA!));
   if (certos.length > 1) {
     throw new ErroLogin("Há mais de um funcionário com este nome e senha no FAST. Peça ao responsável para corrigir o cadastro.");
   }

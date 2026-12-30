@@ -83,11 +83,19 @@ describe("login do garçom no FAST (D1_PESSOAS)", () => {
     expect(conferirFuncionario([linha(42, " CARLOS ", "1234")], "1234")).toEqual({ usuario: "CARLOS", nome: "CARLOS", codigo: 42 });
   });
 
-  it("recusa senha errada e funcionário sem senha cadastrada", async () => {
+  it("recusa senha errada e usuário inexistente", async () => {
     const { conferirFuncionario } = await import("@/server/garcom.server");
     expect(conferirFuncionario([linha(42, "CARLOS", "1234")], "9999")).toBeNull();
-    expect(conferirFuncionario([linha(43, "JULIA", null), linha(44, "JULIA", "")], "")).toBeNull();
     expect(conferirFuncionario([], "1234")).toBeNull();
+  });
+
+  it("avisa quando o usuário existe mas não tem senha cadastrada no FAST", async () => {
+    const { conferirFuncionario } = await import("@/server/garcom.server");
+    const msg = "O usuário JOAQUIM não tem senha cadastrada. A senha deve ser cadastrada no FAST.";
+    expect(() => conferirFuncionario([linha(43, " JOAQUIM ", null)], "1234")).toThrow(msg);
+    expect(() => conferirFuncionario([linha(43, "JOAQUIM", "   ")], "1234")).toThrow(msg);
+    // Homônimo com senha: vale a senha dele; o sem senha não atrapalha.
+    expect(conferirFuncionario([linha(43, "JOAQUIM", ""), linha(44, "JOAQUIM", "1234")], "1234")?.codigo).toBe(44);
   });
 
   it("com dois funcionários de mesmo nome, entra o da senha certa; se a senha também for igual, pede para corrigir", async () => {
