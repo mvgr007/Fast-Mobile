@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Minus, Music, Plus, Search, Send, Receipt, X } from "lucide-react";
+import { ArrowLeft, Lock, Minus, Music, Plus, Search, Send, Receipt, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useStore, lineTotal, contaItens } from "@/lib/store";
@@ -27,7 +27,10 @@ function Pedido() {
   const nav = useNavigate();
   const cart = useStore((s) => s.carts[id]) ?? [];
   const { addToCart, changeQty, clearCart } = useStore();
-  const { tickets, servicos: lancados } = useSalao();
+  const { tables, tickets, servicos: lancados } = useSalao();
+  // Modo FAST: Reservado, Bloqueado, Vinculado... não aceitam lançamentos (o servidor também recusa).
+  const bloqueada = tables.find((t) => t.id === id && t.status === "bloqueada");
+  const situacaoBloqueio = bloqueada ? (bloqueada.situacaoFast ?? "indisponível") : null;
   const termo = useTermo();
   const { enviarPedido, enviando, pedirConta, lancarServico, lancandoServico } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
@@ -104,7 +107,7 @@ function Pedido() {
         )}
       </div>
       <div className="space-y-2 border-t border-border p-4">
-        <button disabled={!cart.length || enviando} onClick={send}
+        <button disabled={!cart.length || enviando || !!situacaoBloqueio} onClick={send}
           className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary font-display text-lg font-semibold text-primary-foreground disabled:opacity-40">
           <Send className="h-5 w-5" /> Enviar {cart.length > 0 && `· ${brl(cartTotal)}`}
         </button>
@@ -120,6 +123,12 @@ function Pedido() {
 
   return (
     <AppShell title={`${termo.Um} ${id}`} back={<Link to="/mesas" className="shrink-0 rounded-lg p-1 hover:bg-secondary" aria-label="Voltar"><ArrowLeft className="h-5 w-5" /></Link>}>
+      {situacaoBloqueio && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          <span>{termo.Um} {id} está "{situacaoBloqueio}" no FAST. Pelo FAST Mobile, só é possível lançar quando está "Disponível" ou "Em Uso".</span>
+        </div>
+      )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
           <div className="relative mb-4">
@@ -136,7 +145,7 @@ function Pedido() {
             </div>
           )}
           {abaServicos ? (
-            <ListaServicos servicos={servicos} carregando={carregandoServicos} erro={erroServicos} onEscolher={setServico} />
+            <ListaServicos servicos={servicos} carregando={carregandoServicos} erro={erroServicos} onEscolher={(s) => situacaoBloqueio ? toast.error(`${termo.Um} ${id} não aceita lançamentos agora.`) : setServico(s)} />
           ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {carregandoCardapio && <p className="text-sm text-muted-foreground">Carregando cardápio…</p>}

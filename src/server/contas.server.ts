@@ -23,8 +23,18 @@ export type LinhaConta = {
   D5_USUARIO_ABERTURA?: string | null;
 };
 
-/** Conta do FAST como o mapa precisa: número e se está em uso no FAST. */
-export type ContaFast = { id: number; emUso: boolean; abertaEm?: number | undefined; abertaPor?: string | undefined };
+/**
+ * Conta do FAST como o mapa precisa: número, se está em uso, se aceita lançamentos
+ * e o D15_STATUS como o FAST escreve ("Reservado", "Aguardando Fechamento"...).
+ */
+export type ContaFast = {
+  id: number;
+  emUso: boolean;
+  lancavel: boolean;
+  situacao: string;
+  abertaEm?: number | undefined;
+  abertaPor?: string | undefined;
+};
 
 const SQL_CONTAS = `
   SELECT c.D15_CODIGO, c.D59_CODIGO, c.D15_NOME, c.D15_STATUS, a.D5_DT_ABERTURA, a.D5_USUARIO_ABERTURA
@@ -35,11 +45,22 @@ const SQL_CONTAS = `
    WHERE c.D59_CODIGO = ${CENTRO_DE_CUSTO}
    ORDER BY c.D15_CODIGO`;
 
-const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
 
-/** "Disponível" = livre; qualquer outra situação ("Em Uso"...) conta como ocupada. */
+/**
+ * Status de D15_STATUS: Disponível, Em Uso, Reservado, Bloqueado, Vinculado,
+ * Aguardando Fechamento e Inativo. Como o FastMobile grava no orçamento (D46) e não em D16,
+ * a Insertsoft liberou lançar em "Disponível" e "Em Uso"; qualquer outro status bloqueia.
+ */
+export const STATUS_QUE_ACEITAM_LANCAMENTO = ["Disponível", "Em Uso"] as const;
+const LANCAVEIS = new Set(STATUS_QUE_ACEITAM_LANCAMENTO.map(semAcento));
+
 export function contaEmUso(status: string) {
-  return semAcento(status) !== "DISPONIVEL";
+  return semAcento(status) === "EM USO";
+}
+
+export function contaAceitaLancamento(status: string) {
+  return LANCAVEIS.has(semAcento(status));
 }
 
 export function contasDasLinhas(linhas: LinhaConta[]): ContaFast[] {
@@ -49,10 +70,14 @@ export function contasDasLinhas(linhas: LinhaConta[]): ContaFast[] {
   for (const l of linhas) {
     if (vistos.has(l.D15_CODIGO)) continue;
     vistos.add(l.D15_CODIGO);
-    const emUso = contaEmUso(l.D15_STATUS);
-    const abertura = emUso && l.D5_DT_ABERTURA ? new Date(l.D5_DT_ABERTURA).getTime() : undefined;
-    const quem = emUso ? l.D5_USUARIO_ABERTURA?.trim() || undefined : undefined;
-    contas.push({ id: l.D15_CODIGO, emUso, ...(abertura ? { abertaEm: abertura } : {}), ...(quem ? { abertaPor: quem } : {}) });
+    const situacao = l.D15_STATUS?.trim() || "Sem status";
+    const emUso = contaEmUso(situacao);
+    const lancavel = contaAceitaLancamento(situacao);
+    // Hora e usuário da abertura (D5) valem para qualquer conta que não esteja livre.
+    const aberta = semAcento(situacao) !== "DISPONIVEL";
+    const abertura = aberta && l.D5_DT_ABERTURA ? new Date(l.D5_DT_ABERTURA).getTime() : undefined;
+    const quem = aberta ? l.D5_USUARIO_ABERTURA?.trim() || undefined : undefined;
+    contas.push({ id: l.D15_CODIGO, emUso, lancavel, situacao, ...(abertura ? { abertaEm: abertura } : {}), ...(quem ? { abertaPor: quem } : {}) });
   }
   return contas;
 }

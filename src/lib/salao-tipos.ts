@@ -2,7 +2,8 @@ import type { Sector } from "./mock";
 
 /** Tipos do salão compartilhados entre o servidor e as telas. */
 
-export type TableStatus = "livre" | "ocupada" | "conta";
+/** "bloqueada": modo FAST, conta com status que não aceita lançamentos (Reservado, Bloqueado...). */
+export type TableStatus = "livre" | "ocupada" | "conta" | "bloqueada";
 export type Table = {
   id: number;
   status: TableStatus;
@@ -10,6 +11,8 @@ export type Table = {
   waiter?: string | undefined;
   /** Modo FAST: a conta está "Em Uso" no FAST (pode ter sido aberta no caixa, sem garçom do app). */
   emUsoNoFast?: boolean | undefined;
+  /** Modo FAST, mesa "bloqueada": o D15_STATUS como o FAST escreve ("Reservado", "Aguardando Fechamento"...). */
+  situacaoFast?: string | undefined;
 };
 export type LineItem = { uid: string; productId: string; name: string; qty: number; unit: number; addons: string[]; notes: string };
 export type Ticket = {

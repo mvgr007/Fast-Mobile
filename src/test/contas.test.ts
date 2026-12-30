@@ -4,18 +4,23 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { contaEmUso, contasDasLinhas, nomeDasContas, type LinhaConta } from "@/server/contas.server";
+import { contaAceitaLancamento, contaEmUso, contasDasLinhas, nomeDasContas, type LinhaConta } from "@/server/contas.server";
 
 const conta = (codigo: number, status: string, nome = "COMANDA"): LinhaConta => ({ D15_CODIGO: codigo, D59_CODIGO: 1, D15_NOME: nome, D15_STATUS: status });
 
 describe("contas do FAST (D15_CONTAS)", () => {
-  it("\"Disponível\" é livre; \"Em Uso\" e outras situações contam como ocupada", () => {
+  it("só \"Disponível\" e \"Em Uso\" aceitam lançamentos; os outros status bloqueiam", () => {
     expect(contaEmUso("Disponível")).toBe(false);
-    expect(contaEmUso(" DISPONIVEL ")).toBe(false);
     expect(contaEmUso("Em Uso")).toBe(true);
-    expect(contasDasLinhas([conta(1, "Disponível"), conta(10, "Em Uso"), conta(10, "Disponível")])).toEqual([
-      { id: 1, emUso: false },
-      { id: 10, emUso: true },
+    expect(contaAceitaLancamento(" DISPONIVEL ")).toBe(true);
+    expect(contaAceitaLancamento("em  uso")).toBe(true);
+    for (const status of ["Reservado", "Bloqueado", "Vinculado", "Aguardando Fechamento", "Inativo", ""]) {
+      expect(contaAceitaLancamento(status)).toBe(false);
+    }
+    expect(contasDasLinhas([conta(1, "Disponível"), conta(10, "Em Uso"), conta(10, "Disponível"), conta(11, "Reservado")])).toEqual([
+      { id: 1, emUso: false, lancavel: true, situacao: "Disponível" },
+      { id: 10, emUso: true, lancavel: true, situacao: "Em Uso" },
+      { id: 11, emUso: false, lancavel: false, situacao: "Reservado" },
     ]);
   });
 
@@ -26,8 +31,8 @@ describe("contas do FAST (D15_CONTAS)", () => {
       { ...conta(11, "Disponível"), D5_DT_ABERTURA: aberta, D5_USUARIO_ABERTURA: "CAIXA1" },
     ];
     expect(contasDasLinhas(linhas)).toEqual([
-      { id: 10, emUso: true, abertaEm: aberta.getTime(), abertaPor: "CAIXA1" },
-      { id: 11, emUso: false },
+      { id: 10, emUso: true, lancavel: true, situacao: "Em Uso", abertaEm: aberta.getTime(), abertaPor: "CAIXA1" },
+      { id: 11, emUso: false, lancavel: true, situacao: "Disponível" },
     ]);
   });
 
@@ -87,5 +92,21 @@ describe("mapa no modo FAST", () => {
 
     const arquivo = JSON.parse(await readFile(path.join(pasta, "salao-fast.json"), "utf8"));
     expect(arquivo.pedidosRecebidos).toContain("pedido-fast-1");
+  });
+
+  it("comanda Reservada, Bloqueada etc. aparece no mapa, mas recusa pedido e serviço", async () => {
+    const { enviarPedido, lancarServico, obterSalao } = await import("@/server/salao.server");
+    linhasFast.atual = [conta(1, "Disponível"), conta(2, "Aguardando Fechamento"), conta(3, "Reservado")];
+    const s = await obterSalao();
+    expect(s.tables.find((t) => t.id === 3)).toEqual({ id: 3, status: "bloqueada", emUsoNoFast: false, situacaoFast: "Reservado" });
+    await expect(enviarPedido("pedido-bloq-1", 3, "JOAQUIM", [{ productId: "1", name: "x", qty: 1, unit: 0, addons: [], notes: "" }]))
+      .rejects.toThrow(/3 está "Reservado" no FAST/);
+    await expect(lancarServico("servico-bloq-1", 2, "JOAQUIM", "1", 1)).rejects.toThrow(/"Aguardando Fechamento"/);
+
+    // Voltou a "Em Uso" no FAST: aceita de novo e deixa de mostrar o status antigo.
+    linhasFast.atual = [conta(1, "Disponível"), conta(2, "Aguardando Fechamento"), conta(3, "Em Uso")];
+    const depois = await enviarPedido("pedido-bloq-2", 3, "JOAQUIM", [{ productId: "1", name: "x", qty: 1, unit: 0, addons: [], notes: "" }]);
+    expect(depois.tables.find((t) => t.id === 3)).toMatchObject({ status: "ocupada", emUsoNoFast: true });
+    expect(depois.tables.find((t) => t.id === 3)).not.toHaveProperty("situacaoFast");
   });
 });

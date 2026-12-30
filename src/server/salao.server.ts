@@ -123,14 +123,18 @@ async function sincronizarComFast(s: Persistido): Promise<void> {
   }
   const ids = new Set(contas.map((c) => c.id));
   const mesas: Table[] = contas.map((c) => {
-    const local = s.tables.find((t) => t.id === c.id);
+    const { situacaoFast: _anterior, ...local } = s.tables.find((t) => t.id === c.id) ?? ({ id: c.id } as Partial<Table>);
     const consumo = temConsumo(s, c.id);
-    if (!c.emUso && !consumo) return { id: c.id, status: "livre" };
-    const status: TableStatus = local?.status === "conta" ? "conta" : "ocupada";
+    if (c.lancavel && !c.emUso && !consumo) return { id: c.id, status: "livre" };
+    // Reservado, Bloqueado, Vinculado, Aguardando Fechamento, Inativo...: aparece, mas não aceita lançamentos.
+    const status: TableStatus = !c.lancavel ? "bloqueada" : local.status === "conta" ? "conta" : "ocupada";
     // Aberta no caixa do FAST: hora e usuário vêm da abertura (D5); aberta pelo app, vale o que o app sabe.
-    const openedAt = local?.openedAt ?? c.abertaEm;
-    const waiter = local?.waiter ?? c.abertaPor;
-    return { ...local, id: c.id, status, emUsoNoFast: c.emUso, ...(openedAt ? { openedAt } : {}), ...(waiter ? { waiter } : {}) };
+    const openedAt = local.openedAt ?? c.abertaEm;
+    const waiter = local.waiter ?? c.abertaPor;
+    return {
+      ...local, id: c.id, status, emUsoNoFast: c.emUso,
+      ...(openedAt ? { openedAt } : {}), ...(waiter ? { waiter } : {}), ...(c.lancavel ? {} : { situacaoFast: c.situacao }),
+    };
   });
   // Mesa que saiu do FAST mas ainda tem pedido aqui: não some até ser fechada.
   for (const t of s.tables) if (!ids.has(t.id) && temConsumo(s, t.id)) mesas.push(t);
@@ -167,6 +171,15 @@ function mesa(s: Persistido, tableId: number) {
   return m;
 }
 
+/** Mesa que aceita pedido e serviço: no modo FAST, só com D15_STATUS "Disponível" ou "Em Uso". */
+function mesaParaLancar(s: Persistido, tableId: number) {
+  const m = mesa(s, tableId);
+  if (m.status === "bloqueada") {
+    throw new ErroSalao(`O número ${tableId} está "${m.situacaoFast ?? "indisponível"}" no FAST. Pelo FAST Mobile, só é possível lançar quando está "Disponível" ou "Em Uso".`);
+  }
+  return m;
+}
+
 export async function obterSalao(): Promise<Salao> {
   return publico(await estadoAtual());
 }
@@ -181,7 +194,7 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
   if (itens.length === 0) throw new ErroSalao("O pedido não tem itens.");
   const s = await estadoAtual();
   if (s.pedidosRecebidos.includes(pedidoId)) return publico(s);
-  mesa(s, tableId);
+  mesaParaLancar(s, tableId);
   // Nome, preço, adicionais e setor vêm do cardápio do servidor (FAST), nunca do aparelho.
   const { produtos } = await obterCardapio();
   const conferidos = itens.map((i) => {
@@ -192,7 +205,7 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
     return { item: { ...i, name: p.name, unit, addons: adicionais.map((a) => a.name) }, setor: p.sector };
   });
   return alterar((s) => {
-    const m = mesa(s, tableId);
+    const m = mesaParaLancar(s, tableId);
     const porSetor = new Map<Ticket["sector"], LineItem[]>();
     for (const { item, setor } of conferidos) {
       porSetor.set(setor, [...(porSetor.get(setor) ?? []), { ...item, uid: uid() }]);
@@ -216,11 +229,11 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
 export async function lancarServico(lancamentoId: string, tableId: number, waiter: string, servicoId: string, qty: number): Promise<Salao> {
   const s = await estadoAtual();
   if (s.pedidosRecebidos.includes(lancamentoId)) return publico(s);
-  mesa(s, tableId);
+  mesaParaLancar(s, tableId);
   const servico = (await listarServicos()).find((x) => x.id === servicoId);
   if (!servico) throw new ErroSalao("Este serviço não está mais cadastrado.");
   return alterar((s) => {
-    const m = mesa(s, tableId);
+    const m = mesaParaLancar(s, tableId);
     const agora = Date.now();
     const lancamento: LancamentoServico = { id: uid(), tableId, servicoId, name: servico.name, qty, unit: servico.price, createdAt: agora, waiter };
     s.servicos.push(lancamento);
@@ -261,7 +274,8 @@ export async function marcarEntregue(ticketId: string, garcom: string): Promise<
 
 export async function pedirConta(tableId: number): Promise<Salao> {
   return alterar((s) => {
-    mesa(s, tableId).status = "conta";
+    const m = mesa(s, tableId);
+    if (m.status !== "bloqueada") m.status = "conta";
   });
 }
 
@@ -289,7 +303,8 @@ export async function chamarGarcom(tableId: number, motivo: MotivoChamado): Prom
   return alterar((s) => {
     const chamado: Chamado = { id: uid(), tableId, motivo, createdAt: Date.now() };
     s.chamados.push(chamado);
-    if (motivo === "conta") mesa(s, tableId).status = "conta";
+    const m = mesa(s, tableId);
+    if (motivo === "conta" && m.status !== "bloqueada") m.status = "conta";
   });
 }
 
