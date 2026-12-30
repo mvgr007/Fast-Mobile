@@ -19,6 +19,18 @@ describe("contas do FAST (D15_CONTAS)", () => {
     ]);
   });
 
+  it("traz hora e usuário da abertura (D5) só para conta em uso", () => {
+    const aberta = new Date(2026, 11, 29, 8, 43);
+    const linhas = [
+      { ...conta(10, "Em Uso"), D5_DT_ABERTURA: aberta, D5_USUARIO_ABERTURA: " CAIXA1 " },
+      { ...conta(11, "Disponível"), D5_DT_ABERTURA: aberta, D5_USUARIO_ABERTURA: "CAIXA1" },
+    ];
+    expect(contasDasLinhas(linhas)).toEqual([
+      { id: 10, emUso: true, abertaEm: aberta.getTime(), abertaPor: "CAIXA1" },
+      { id: 11, emUso: false },
+    ]);
+  });
+
   it("tira o nome do atendimento do D15_NOME, com plural e gênero", () => {
     expect(nomeDasContas([conta(1, "Disponível"), conta(2, "Disponível")])).toEqual({ singular: "Comanda", plural: "Comandas", feminino: true });
     expect(nomeDasContas([conta(1, "Disponível", "CARTÃO")])).toEqual({ singular: "Cartão", plural: "Cartões", feminino: false });

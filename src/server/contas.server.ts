@@ -5,20 +5,35 @@ import { explicarErro, obterPool } from "./fast-db.server";
 /**
  * Contas do FAST (D15_CONTAS): as mesas/comandas que aparecem no mapa do FastMobile.
  * O número é o D15_CODIGO, o nome ("COMANDA", "MESA"...) é o D15_NOME e a situação
- * ("Disponível", "Em Uso") é o D15_STATUS.
+ * ("Disponível", "Em Uso") é o D15_STATUS. A abertura em uso (hora, quem abriu) fica em
+ * D5_AUXILIAR_CONTAS, na linha cujo D5_CODIGO é o D15_CODIGO_LANCTO da conta.
+ * Sempre o centro de custo principal (D59_CODIGO = 1), como a Insertsoft definiu.
  */
+
+export const CENTRO_DE_CUSTO = 1;
 
 export class ErroContas extends Error {}
 
-export type LinhaConta = { D15_CODIGO: number; D59_CODIGO: number; D15_NOME: string; D15_STATUS: string };
+export type LinhaConta = {
+  D15_CODIGO: number;
+  D59_CODIGO: number;
+  D15_NOME: string;
+  D15_STATUS: string;
+  D5_DT_ABERTURA?: Date | null;
+  D5_USUARIO_ABERTURA?: string | null;
+};
 
 /** Conta do FAST como o mapa precisa: número e se está em uso no FAST. */
-export type ContaFast = { id: number; emUso: boolean };
+export type ContaFast = { id: number; emUso: boolean; abertaEm?: number | undefined; abertaPor?: string | undefined };
 
 const SQL_CONTAS = `
-  SELECT D15_CODIGO, D59_CODIGO, D15_NOME, D15_STATUS
-    FROM D15_CONTAS
-   ORDER BY D15_CODIGO`;
+  SELECT c.D15_CODIGO, c.D59_CODIGO, c.D15_NOME, c.D15_STATUS, a.D5_DT_ABERTURA, a.D5_USUARIO_ABERTURA
+    FROM D15_CONTAS c
+    LEFT JOIN D5_AUXILIAR_CONTAS a
+      ON a.D15_CODIGO = c.D15_CODIGO AND a.D59_CODIGO = c.D59_CODIGO
+     AND a.D5_CODIGO = c.D15_CODIGO_LANCTO AND a.D5_DT_FECHAMENTO IS NULL
+   WHERE c.D59_CODIGO = ${CENTRO_DE_CUSTO}
+   ORDER BY c.D15_CODIGO`;
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
 
@@ -34,7 +49,10 @@ export function contasDasLinhas(linhas: LinhaConta[]): ContaFast[] {
   for (const l of linhas) {
     if (vistos.has(l.D15_CODIGO)) continue;
     vistos.add(l.D15_CODIGO);
-    contas.push({ id: l.D15_CODIGO, emUso: contaEmUso(l.D15_STATUS) });
+    const emUso = contaEmUso(l.D15_STATUS);
+    const abertura = emUso && l.D5_DT_ABERTURA ? new Date(l.D5_DT_ABERTURA).getTime() : undefined;
+    const quem = emUso ? l.D5_USUARIO_ABERTURA?.trim() || undefined : undefined;
+    contas.push({ id: l.D15_CODIGO, emUso, ...(abertura ? { abertaEm: abertura } : {}), ...(quem ? { abertaPor: quem } : {}) });
   }
   return contas;
 }

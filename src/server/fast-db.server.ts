@@ -29,6 +29,8 @@ export function montarConfigMssql(c: ConexaoFast): sql.config {
       // Vale só para a conexão com o banco do FAST.
       cryptoCredentialsDetails: { minVersion: "TLSv1", ciphers: "DEFAULT:@SECLEVEL=0" },
       enableArithAbort: true,
+      // O FAST grava datas no horário local (datetime sem fuso); sem isto o driver as leria como UTC.
+      useUTC: false,
     },
   };
 }

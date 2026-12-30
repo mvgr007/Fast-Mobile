@@ -127,7 +127,10 @@ async function sincronizarComFast(s: Persistido): Promise<void> {
     const consumo = temConsumo(s, c.id);
     if (!c.emUso && !consumo) return { id: c.id, status: "livre" };
     const status: TableStatus = local?.status === "conta" ? "conta" : "ocupada";
-    return { ...local, id: c.id, status, emUsoNoFast: c.emUso };
+    // Aberta no caixa do FAST: hora e usuário vêm da abertura (D5); aberta pelo app, vale o que o app sabe.
+    const openedAt = local?.openedAt ?? c.abertaEm;
+    const waiter = local?.waiter ?? c.abertaPor;
+    return { ...local, id: c.id, status, emUsoNoFast: c.emUso, ...(openedAt ? { openedAt } : {}), ...(waiter ? { waiter } : {}) };
   });
   // Mesa que saiu do FAST mas ainda tem pedido aqui: não some até ser fechada.
   for (const t of s.tables) if (!ids.has(t.id) && temConsumo(s, t.id)) mesas.push(t);
