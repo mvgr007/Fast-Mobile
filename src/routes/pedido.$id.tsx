@@ -6,9 +6,9 @@ import { AppShell } from "@/components/AppShell";
 import { useStore, lineTotal, contaItens } from "@/lib/store";
 import type { Servico } from "@/lib/salao-tipos";
 import type { Termos } from "@/lib/termo";
-import { novoPedidoId, useAcoesSalao, useSalao, useServicos } from "@/lib/salao";
+import { novoPedidoId, useAcoesSalao, useCardapio, useSalao, useServicos } from "@/lib/salao";
 import { useTermo } from "@/lib/use-termo";
-import { brl, categories, products, type Product } from "@/lib/mock";
+import { brl, type Product } from "@/lib/mock";
 
 export const Route = createFileRoute("/pedido/$id")({
   head: ({ params }) => ({
@@ -33,7 +33,10 @@ function Pedido() {
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
   // "Serviços" fica junto das categorias do cardápio, mas lista o cadastro de serviços.
-  const [cat, setCat] = useState<string>(categories[0] ?? ABA_SERVICOS);
+  const { produtos, categorias, carregando: carregandoCardapio, erro: erroCardapio } = useCardapio();
+  // Sem escolha (ou categoria que saiu do cardápio): abre na primeira.
+  const [catEscolhida, setCat] = useState<string | null>(null);
+  const cat = catEscolhida && (catEscolhida === ABA_SERVICOS || categorias.includes(catEscolhida)) ? catEscolhida : (categorias[0] ?? ABA_SERVICOS);
   const [q, setQ] = useState("");
   const abaServicos = cat === ABA_SERVICOS && !q;
   const { servicos, carregando: carregandoServicos, erro: erroServicos } = useServicos(abaServicos);
@@ -42,8 +45,8 @@ function Pedido() {
   const [cartOpen, setCartOpen] = useState(false);
 
   const list = useMemo(
-    () => products.filter((p) => (q ? p.name.toLowerCase().includes(q.toLowerCase()) : p.category === cat)),
-    [cat, q],
+    () => produtos.filter((p) => (q ? p.name.toLowerCase().includes(q.toLowerCase()) : p.category === cat)),
+    [produtos, cat, q],
   );
   const consumed = contaItens({ tickets, servicos: lancados }, id);
   const cartTotal = cart.reduce((a, i) => a + lineTotal(i), 0);
@@ -126,7 +129,7 @@ function Pedido() {
           </div>
           {!q && (
             <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {[...categories, ABA_SERVICOS].map((c) => (
+              {[...categorias, ABA_SERVICOS].map((c) => (
                 <button key={c} onClick={() => setCat(c)}
                   className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium ${cat === c ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{c}</button>
               ))}
@@ -136,6 +139,8 @@ function Pedido() {
             <ListaServicos servicos={servicos} carregando={carregandoServicos} erro={erroServicos} onEscolher={setServico} />
           ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {carregandoCardapio && <p className="text-sm text-muted-foreground">Carregando cardápio…</p>}
+            {erroCardapio && <p className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive sm:col-span-2 xl:col-span-3">{erroCardapio}</p>}
             {list.map((p) => (
               <button key={p.id} onClick={() => setPicking(p)} className="overflow-hidden rounded-2xl border border-border bg-card text-left transition hover:border-primary active:scale-[0.98]">
                 <ProductImage p={p} className="aspect-[3/2] w-full" />

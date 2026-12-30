@@ -1,10 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { getCookie } from "@tanstack/react-start/server";
+import sql from "mssql";
 
 import { waiters } from "@/lib/mock";
 
 import { lerConfig } from "./config.server";
+import { obterPool } from "./fast-db.server";
 
 /**
  * Login do garçom. O garçom entra com o MESMO usuário e senha que usa no FAST;
@@ -12,10 +14,11 @@ import { lerConfig } from "./config.server";
  * logado (o aparelho não escolhe o nome).
  *
  * A conferência fica atrás de `FonteUsuarios`: no modo demonstração usa os
- * garçons de exemplo; no modo FAST vai consultar a tabela de usuários do FAST.
+ * garçons de exemplo; no modo FAST consulta os funcionários em D1_PESSOAS.
  */
 
-export type Garcom = { usuario: string; nome: string };
+/** `codigo` é o D1_CODIGO do funcionário no FAST: vai no orçamento como D46.D1_CODIGO. */
+export type Garcom = { usuario: string; nome: string; codigo?: number | undefined };
 
 export class ErroLogin extends Error {}
 
@@ -37,15 +40,48 @@ const fonteDemonstracao: FonteUsuarios = {
 };
 
 /**
- * Usuários do FAST. Falta a Insertsoft informar:
- * - em qual tabela ficam os usuários (ou vendedores/atendentes) e seus campos;
- * - como a senha é guardada (texto, criptografia própria do FAST ou hash);
- * - qual nível de acesso libera o uso do FastMobile.
- * Até lá o modo FAST recusa o login com uma mensagem clara.
+ * Garçons do FAST, como a Insertsoft indicou: pessoas de D1_PESSOAS com o ramo de atividade
+ * FUNCIONÁRIO (D7_RAMO_DE_ATIVIDADE). O usuário é o D1_NOMEFANTASIA e a senha fica em
+ * D1_SENHA, em texto. A consulta busca só quem está tentando entrar, e a senha é conferida
+ * aqui no servidor: nunca sai dele nem vai para o aparelho.
  */
+const SQL_FUNCIONARIO = `
+  SELECT a.D1_CODIGO, a.D1_NOMEFANTASIA, a.D1_SENHA
+    FROM D1_PESSOAS a
+    JOIN D7_RAMO_DE_ATIVIDADE b ON a.D7_CODIGO = b.D7_CODIGO
+   WHERE b.D7_NOME = @ramo
+     AND LTRIM(RTRIM(a.D1_NOMEFANTASIA)) = @usuario`;
+
+type LinhaFuncionario = { D1_CODIGO: number; D1_NOMEFANTASIA: string; D1_SENHA: string | null };
+
+/** Escolhe o funcionário cuja senha confere. Separado da consulta para poder testar sem banco. */
+export function conferirFuncionario(linhas: LinhaFuncionario[], senha: string): Garcom | null {
+  const certos = linhas.filter((l) => l.D1_SENHA && iguais(senha, l.D1_SENHA));
+  if (certos.length > 1) {
+    throw new ErroLogin("Há mais de um funcionário com este nome e senha no FAST. Peça ao responsável para corrigir o cadastro.");
+  }
+  const f = certos[0];
+  if (!f) return null;
+  const nome = f.D1_NOMEFANTASIA.trim();
+  return { usuario: nome, nome, codigo: f.D1_CODIGO };
+}
+
 const fonteFast: FonteUsuarios = {
-  async autenticar() {
-    throw new ErroLogin("O login com os usuários do FAST ainda não foi ligado ao banco. Use o modo demonstração por enquanto.");
+  async autenticar(usuario, senha) {
+    let linhas: LinhaFuncionario[];
+    try {
+      const pool = await obterPool();
+      const r = await pool.request()
+        .input("ramo", sql.VarChar(40), "FUNCIONÁRIO")
+        .input("usuario", sql.VarChar(100), usuario.trim())
+        .query<LinhaFuncionario>(SQL_FUNCIONARIO);
+      linhas = r.recordset;
+    } catch (erro) {
+      // Falha de banco não conta como senha errada; o detalhe fica só no log do servidor.
+      console.error("[login garçom] falha ao consultar o FAST:", erro);
+      throw new ErroLogin("Sem conexão com o banco do FAST. Avise o responsável pelo sistema.");
+    }
+    return conferirFuncionario(linhas, senha);
   },
 };
 
@@ -96,7 +132,7 @@ export function lerSessaoGarcom(segredo: string, token: string | undefined, agor
   try {
     const s = JSON.parse(Buffer.from(dados, "base64url").toString("utf8")) as Garcom & { exp: number };
     if (typeof s.exp !== "number" || s.exp < agora || !s.usuario || !s.nome) return null;
-    return { usuario: s.usuario, nome: s.nome };
+    return { usuario: s.usuario, nome: s.nome, ...(typeof s.codigo === "number" ? { codigo: s.codigo } : {}) };
   } catch {
     return null;
   }

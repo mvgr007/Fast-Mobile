@@ -42,10 +42,18 @@ describe("login do garçom", () => {
     await expect(autenticarGarcom("juliana", "2222", agora + 61_000)).resolves.toMatchObject({ nome: "Juliana" });
   });
 
-  it("no modo FAST avisa que o login com usuários do FAST ainda não foi ligado", async () => {
+  it("no modo FAST sem banco avisa que não há conexão, sem contar como senha errada", async () => {
     await atualizarConfig((c) => ({ ...c, modo: "fast" }));
-    await expect(autenticarGarcom("carlos", "1111")).rejects.toThrow(/usuários do FAST/);
-    await atualizarConfig((c) => ({ ...c, modo: "demo" }));
+    const erro = console.error;
+    console.error = () => {};
+    try {
+      for (let i = 0; i < 6; i++) await expect(autenticarGarcom("carlos", "1111")).rejects.toThrow(/Sem conexão com o banco do FAST/);
+    } finally {
+      console.error = erro;
+      await atualizarConfig((c) => ({ ...c, modo: "demo" }));
+    }
+    // Seis falhas de conexão não travaram o usuário.
+    await expect(autenticarGarcom("carlos", "1111")).resolves.toMatchObject({ nome: "Carlos" });
   });
 });
 
@@ -64,5 +72,32 @@ describe("sessão do garçom", () => {
     const [, assinatura] = token.split(".");
     const forjado = Buffer.from(JSON.stringify({ usuario: "rafael", nome: "Rafael", exp: agora + 1e6 })).toString("base64url");
     expect(lerSessaoGarcom("s1", `${forjado}.${assinatura}`, agora)).toBeNull();
+  });
+});
+
+describe("login do garçom no FAST (D1_PESSOAS)", () => {
+  const linha = (codigo: number, nome: string, senha: string | null) => ({ D1_CODIGO: codigo, D1_NOMEFANTASIA: nome, D1_SENHA: senha });
+
+  it("aceita a senha certa e guarda o D1_CODIGO do funcionário para o orçamento", async () => {
+    const { conferirFuncionario } = await import("@/server/garcom.server");
+    expect(conferirFuncionario([linha(42, " CARLOS ", "1234")], "1234")).toEqual({ usuario: "CARLOS", nome: "CARLOS", codigo: 42 });
+  });
+
+  it("recusa senha errada e funcionário sem senha cadastrada", async () => {
+    const { conferirFuncionario } = await import("@/server/garcom.server");
+    expect(conferirFuncionario([linha(42, "CARLOS", "1234")], "9999")).toBeNull();
+    expect(conferirFuncionario([linha(43, "JULIA", null), linha(44, "JULIA", "")], "")).toBeNull();
+    expect(conferirFuncionario([], "1234")).toBeNull();
+  });
+
+  it("com dois funcionários de mesmo nome, entra o da senha certa; se a senha também for igual, pede para corrigir", async () => {
+    const { conferirFuncionario } = await import("@/server/garcom.server");
+    expect(conferirFuncionario([linha(1, "ANA", "1111"), linha(2, "ANA", "2222")], "2222")?.codigo).toBe(2);
+    expect(() => conferirFuncionario([linha(1, "ANA", "1111"), linha(2, "ANA", "1111")], "1111")).toThrow(/mais de um funcionário/);
+  });
+
+  it("a sessão guarda o código do funcionário", () => {
+    const token = criarSessaoGarcom("segredo", { usuario: "CARLOS", nome: "CARLOS", codigo: 42 });
+    expect(lerSessaoGarcom("segredo", token)).toEqual({ usuario: "CARLOS", nome: "CARLOS", codigo: 42 });
   });
 });

@@ -5,6 +5,7 @@ import { CHAVE_GARCOM } from "./garcom";
 import { registrarErro } from "./logger";
 import type { LineItem, MotivoChamado, Salao, Ticket } from "./salao-tipos";
 import {
+  buscarCardapio,
   buscarSalao,
   buscarServicos,
   chamarAtendimento,
@@ -35,6 +36,17 @@ export function useSalao() {
     refetchIntervalInBackground: false,
   });
   return { ...(q.data ?? VAZIO), carregando: q.isPending, erro: q.isError };
+}
+
+/** Produtos e categorias do cardápio (do FAST ou de demonstração). */
+export function useCardapio() {
+  const q = useQuery({ queryKey: ["cardapio"], queryFn: () => buscarCardapio(), staleTime: 60_000 });
+  return {
+    produtos: q.data?.produtos ?? [],
+    categorias: q.data?.categorias ?? [],
+    carregando: q.isPending,
+    erro: q.error ? mensagem(q.error) : null,
+  };
 }
 
 /** Serviços cadastrados (couvert etc.); mudam pouco, então não ficam no polling de 3 s. */

@@ -2,9 +2,9 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Bell, Receipt, ShoppingCart, Minus, Plus, Settings, X, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { categories, products, brl, type Product } from "@/lib/mock";
+import { brl, type Product } from "@/lib/mock";
 import { useStore, contaItens, contaTotal, lineTotal } from "@/lib/store";
-import { novoPedidoId, useAcoesSalao, useSalao } from "@/lib/salao";
+import { novoPedidoId, useAcoesSalao, useCardapio, useSalao } from "@/lib/salao";
 import { useTermo } from "@/lib/use-termo";
 import { entrarTelaCheia } from "@/lib/tela-cheia";
 import { registrarErro } from "@/lib/logger";
@@ -33,7 +33,10 @@ function Kiosk() {
   const { enviarPedido, enviando, chamarGarcom, chamando } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
-  const [cat, setCat] = useState(categories[0]);
+  const { produtos, categorias, carregando: carregandoCardapio, erro: erroCardapio } = useCardapio();
+  // Sem escolha (ou categoria que saiu do cardápio): abre na primeira.
+  const [catEscolhida, setCat] = useState<string | null>(null);
+  const cat = catEscolhida && categorias.includes(catEscolhida) ? catEscolhida : categorias[0];
   const [panel, setPanel] = useState<null | "cart" | "bill">(null);
   const [exitOpen, setExitOpen] = useState(false);
   const [exitPin, setExitPin] = useState("");
@@ -134,14 +137,16 @@ function Kiosk() {
           </div>
         </div>
         <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-3">
-          {categories.map((c) => (
+          {categorias.map((c) => (
             <button key={c} onClick={() => setCat(c)} className={`shrink-0 rounded-full px-5 py-2 font-semibold ${cat === c ? "bg-primary text-primary-foreground" : "bg-secondary"}`}>{c}</button>
           ))}
         </div>
       </header>
 
       <main className="mx-auto grid max-w-6xl gap-4 px-4 py-5 sm:grid-cols-2 lg:grid-cols-3">
-        {products.filter((p) => p.category === cat).map((p) => (
+        {carregandoCardapio && <p className="text-lg text-muted-foreground">Carregando cardápio…</p>}
+        {erroCardapio && <p className="text-lg text-destructive sm:col-span-2 lg:col-span-3">Cardápio indisponível no momento. Chame o garçom.</p>}
+        {produtos.filter((p) => p.category === cat).map((p) => (
           <button key={p.id} onClick={() => { setPick(p); setPickQty(1); setStep("confirm"); }}
             className="overflow-hidden rounded-2xl border border-border bg-card text-left transition active:scale-[0.98]">
             {p.imageUrl ? <img src={p.imageUrl} alt={p.name} loading="lazy" className="aspect-[4/3] w-full object-cover" /> : <div className="flex aspect-[4/3] items-center justify-center bg-secondary font-display text-2xl text-muted-foreground">{p.category}</div>}

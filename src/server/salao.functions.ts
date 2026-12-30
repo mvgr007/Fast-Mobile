@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { lerConfig } from "./config.server";
 import { exigirGarcom } from "./garcom.server";
+import { obterCardapio } from "./produtos.server";
 import { listarServicos } from "./servicos.server";
 import {
   atenderChamado,
@@ -31,6 +32,9 @@ const itemSchema = z.object({
 });
 
 export const buscarSalao = createServerFn({ method: "GET" }).handler(() => obterSalao());
+
+/** Cardápio para o garçom e para o tablet de autoatendimento (que não tem sessão). */
+export const buscarCardapio = createServerFn({ method: "GET" }).handler(() => obterCardapio());
 
 export const lancarPedido = createServerFn({ method: "POST" })
   .validator(

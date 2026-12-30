@@ -6,6 +6,7 @@ import { products } from "@/lib/mock";
 import type { Chamado, LancamentoServico, LineItem, MotivoChamado, Salao, Table, TableStatus, Ticket } from "@/lib/salao-tipos";
 
 import { pastaDados } from "./config.server";
+import { obterCardapio } from "./produtos.server";
 import { listarServicos } from "./servicos.server";
 
 /**
@@ -125,15 +126,20 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
   const s = await carregar();
   if (s.pedidosRecebidos.includes(pedidoId)) return publico(s);
   mesa(s, tableId);
-  for (const i of itens) {
-    if (!products.some((p) => p.id === i.productId)) throw new ErroSalao(`Produto ${i.name} não está mais no cardápio.`);
-  }
+  // Nome, preço, adicionais e setor vêm do cardápio do servidor (FAST), nunca do aparelho.
+  const { produtos } = await obterCardapio();
+  const conferidos = itens.map((i) => {
+    const p = produtos.find((x) => x.id === i.productId);
+    if (!p) throw new ErroSalao(`Produto ${i.name} não está mais no cardápio.`);
+    const adicionais = (p.addons ?? []).filter((a) => i.addons.includes(a.name));
+    const unit = p.price + adicionais.reduce((t, a) => t + a.price, 0);
+    return { item: { ...i, name: p.name, unit, addons: adicionais.map((a) => a.name) }, setor: p.sector };
+  });
   return alterar((s) => {
     const m = mesa(s, tableId);
     const porSetor = new Map<Ticket["sector"], LineItem[]>();
-    for (const i of itens) {
-      const setor = products.find((p) => p.id === i.productId)?.sector ?? "cozinha";
-      porSetor.set(setor, [...(porSetor.get(setor) ?? []), { ...i, uid: uid() }]);
+    for (const { item, setor } of conferidos) {
+      porSetor.set(setor, [...(porSetor.get(setor) ?? []), { ...item, uid: uid() }]);
     }
     const agora = Date.now();
     for (const [sector, items] of porSetor) {

@@ -13,6 +13,7 @@ import {
   type ConexaoFast,
 } from "./config.server";
 import { fecharPool, testarConexao, validarConexao } from "./fast-db.server";
+import { descartarCardapio } from "./produtos.server";
 import { lerServicosFast } from "./servicos.server";
 
 /**
@@ -131,6 +132,7 @@ export const salvarConfigConexao = createServerFn({ method: "POST" })
     }
     await atualizarConfig((atual) => ({ ...atual, modo: data.modo, conexao }));
     await fecharPool();
+    descartarCardapio();
     return { ok: true as const };
   });
 

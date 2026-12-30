@@ -59,6 +59,15 @@ describe("salão compartilhado", () => {
     await expect(enviarPedido("pedido-0004", 5, "Carlos", [])).rejects.toThrow(/sem itens|não tem itens/);
   });
 
+  it("usa nome, preço e adicionais do cardápio do servidor, não os que o aparelho mandou", async () => {
+    const s = await enviarPedido("pedido-preco", 6, "Carlos", [
+      { productId: "p1", name: "Qualquer", qty: 1, unit: 0.01, addons: ["Bacon", "Inventado"], notes: "" },
+    ]);
+    const item = s.tickets.filter((t) => t.tableId === 6).flatMap((t) => t.items)[0]!;
+    expect(item).toMatchObject({ name: "X-Burger", unit: 33, addons: ["Bacon"] });
+    await fecharMesa(6);
+  });
+
   it("muda status na cozinha, pede conta e libera a mesa", async () => {
     const ticket = (await obterSalao()).tickets.find((t) => t.tableId === 5)!;
     expect((await atualizarTicket(ticket.id, "pronto")).tickets.find((t) => t.id === ticket.id)?.status).toBe("pronto");
