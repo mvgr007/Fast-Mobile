@@ -17,6 +17,7 @@ import { Route as GarcomRouteImport } from './routes/garcom'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as MesasRouteImport } from './routes/mesas'
 import { Route as ContaIdRouteImport } from './routes/conta.$id'
+import { Route as FiguraCodigoRouteImport } from './routes/figura.$codigo'
 import { Route as PedidoIdRouteImport } from './routes/pedido.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -59,6 +60,11 @@ const ContaIdRoute = ContaIdRouteImport.update({
   path: '/conta/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FiguraCodigoRoute = FiguraCodigoRouteImport.update({
+  id: '/figura/$codigo',
+  path: '/figura/$codigo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PedidoIdRoute = PedidoIdRouteImport.update({
   id: '/pedido/$id',
   path: '/pedido/$id',
@@ -74,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/logs': typeof LogsRoute
   '/mesas': typeof MesasRoute
   '/conta/$id': typeof ContaIdRoute
+  '/figura/$codigo': typeof FiguraCodigoRoute
   '/pedido/$id': typeof PedidoIdRoute
 }
 export interface FileRoutesByTo {
@@ -85,6 +92,7 @@ export interface FileRoutesByTo {
   '/logs': typeof LogsRoute
   '/mesas': typeof MesasRoute
   '/conta/$id': typeof ContaIdRoute
+  '/figura/$codigo': typeof FiguraCodigoRoute
   '/pedido/$id': typeof PedidoIdRoute
 }
 export interface FileRoutesById {
@@ -97,6 +105,7 @@ export interface FileRoutesById {
   '/logs': typeof LogsRoute
   '/mesas': typeof MesasRoute
   '/conta/$id': typeof ContaIdRoute
+  '/figura/$codigo': typeof FiguraCodigoRoute
   '/pedido/$id': typeof PedidoIdRoute
 }
 export interface FileRouteTypes {
@@ -110,6 +119,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/mesas'
     | '/conta/$id'
+    | '/figura/$codigo'
     | '/pedido/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -121,6 +131,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/mesas'
     | '/conta/$id'
+    | '/figura/$codigo'
     | '/pedido/$id'
   id:
     | '__root__'
@@ -132,6 +143,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/mesas'
     | '/conta/$id'
+    | '/figura/$codigo'
     | '/pedido/$id'
   fileRoutesById: FileRoutesById
 }
@@ -144,6 +156,7 @@ export interface RootRouteChildren {
   LogsRoute: typeof LogsRoute
   MesasRoute: typeof MesasRoute
   ContaIdRoute: typeof ContaIdRoute
+  FiguraCodigoRoute: typeof FiguraCodigoRoute
   PedidoIdRoute: typeof PedidoIdRoute
 }
 
@@ -205,6 +218,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ContaIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/figura/$codigo': {
+      id: '/figura/$codigo'
+      path: '/figura/$codigo'
+      fullPath: '/figura/$codigo'
+      preLoaderRoute: typeof FiguraCodigoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pedido/$id': {
       id: '/pedido/$id'
       path: '/pedido/$id'
@@ -224,6 +244,7 @@ const rootRouteChildren: RootRouteChildren = {
   LogsRoute: LogsRoute,
   MesasRoute: MesasRoute,
   ContaIdRoute: ContaIdRoute,
+  FiguraCodigoRoute: FiguraCodigoRoute,
   PedidoIdRoute: PedidoIdRoute,
 }
 export const routeTree = rootRouteImport

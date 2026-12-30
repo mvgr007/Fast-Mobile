@@ -49,3 +49,21 @@ describe("conferência de estoque no envio", () => {
     expect(faltaDeEstoque([{ productId: "1", qty: 1 }], produtos, new Map([["1", 0]]))).toMatch(/sem estoque/);
   });
 });
+
+describe("figuras dos produtos (D94)", () => {
+  it("monta o endereço da figura principal, com versão, e usa o link quando não há imagem no banco", async () => {
+    const { enderecosDasFiguras, tipoDaImagem } = await import("@/server/figuras.server");
+    const data = new Date(2026, 11, 4, 16, 30);
+    const enderecos = enderecosDasFiguras([
+      { D9_CODIGO: "1 ", D94_CODIGO: 2, D94_DT_IMAGEM: data, bytes: 6915, D94_FIGURA_LINK: null },
+      { D9_CODIGO: "9", D94_CODIGO: 7, D94_DT_IMAGEM: null, bytes: null, D94_FIGURA_LINK: "https://exemplo.com/x.jpg" },
+      { D9_CODIGO: "8", D94_CODIGO: 8, D94_DT_IMAGEM: null, bytes: 0, D94_FIGURA_LINK: "C:\\fotos\\x.jpg" },
+    ]);
+    expect(enderecos.get("1")).toBe(`/figura/1?v=2-${data.getTime()}`);
+    expect(enderecos.get("9")).toBe("https://exemplo.com/x.jpg");
+    expect(enderecos.has("8")).toBe(false);
+    expect(tipoDaImagem(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("image/jpeg");
+    expect(tipoDaImagem(new Uint8Array([0x42, 0x4d, 0, 0]))).toBe("image/bmp");
+    expect(tipoDaImagem(new Uint8Array([1, 2, 3, 4]))).toBeNull();
+  });
+});

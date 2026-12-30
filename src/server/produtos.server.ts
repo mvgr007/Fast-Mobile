@@ -2,6 +2,7 @@ import { categories as categoriasDemo, products as produtosDemo, type Product, t
 
 import { lerConfig } from "./config.server";
 import { explicarErro, obterPool } from "./fast-db.server";
+import { descartarFiguras, lerFigurasPrincipais } from "./figuras.server";
 
 /**
  * Cardápio. No modo demonstração usa os produtos de exemplo; no modo FAST lê a
@@ -98,7 +99,15 @@ let cache: { ate: number; cardapio: Promise<Cardapio> } | undefined;
 async function lerCardapioFast(): Promise<Cardapio> {
   try {
     const pool = await obterPool();
-    return montarCardapio((await pool.request().query<LinhaViewProdutos>(SQL_PRODUTOS)).recordset);
+    const cardapio = montarCardapio((await pool.request().query<LinhaViewProdutos>(SQL_PRODUTOS)).recordset);
+    // Sem as figuras (D94), o cardápio continua funcionando, só sem fotos.
+    try {
+      const figuras = await lerFigurasPrincipais();
+      cardapio.produtos = cardapio.produtos.map((p) => (figuras.has(p.id) ? { ...p, imageUrl: figuras.get(p.id)! } : p));
+    } catch (erro) {
+      console.error("[cardápio] sem as figuras dos produtos:", erro);
+    }
+    return cardapio;
   } catch (erro) {
     throw new ErroCardapio(`Não foi possível ler os produtos do FAST. ${explicarErro(erro)}`);
   }
@@ -119,4 +128,5 @@ export async function obterCardapio(agora = Date.now()): Promise<Cardapio> {
 /** Esquece o cardápio guardado (troca de conexão ou de modo). */
 export function descartarCardapio() {
   cache = undefined;
+  descartarFiguras();
 }
