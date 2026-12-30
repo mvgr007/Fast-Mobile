@@ -1,16 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, CheckCircle2, Database, KeyRound, Loader2, Lock, LogOut, Tablet } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, CheckCircle2, Database, KeyRound, Loader2, Lock, LogOut, Tablet, Tag } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { useStore } from "@/lib/store";
 import { registrarErro } from "@/lib/logger";
+import { NOME_PADRAO, SUGESTOES_NOME, termos, type NomeAtendimento } from "@/lib/termo";
+import { CHAVE_NOME_ATENDIMENTO, useTermo } from "@/lib/use-termo";
 import {
   alterarSenhaAdmin,
   entrarAdmin,
   obterConfigConexao,
+  obterNomeAtendimento,
   sairAdmin,
   salvarConfigConexao,
+  salvarNomeAtendimento,
   testarConexaoFast,
 } from "@/server/admin.functions";
 
@@ -108,6 +113,7 @@ function Painel({ inicial, aoSair, aoExpirar }: { inicial: ConfigConexao; aoSair
   const [resultado, setResultado] = useState<string | null>(null);
   const kioskTable = useStore((s) => s.config.kioskTable);
   const setConfig = useStore((s) => s.setConfig);
+  const termo = useTermo();
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => { setForm((f) => ({ ...f, [k]: v })); setResultado(null); };
   const usaFast = form.modo === "fast";
@@ -203,9 +209,11 @@ function Painel({ inicial, aoSair, aoExpirar }: { inicial: ConfigConexao; aoSair
         </button>
       </section>
 
+      <NomeDoAtendimento aoFalhar={tratarFalha} />
+
       <section className={card}>
         <h2 className="flex items-center gap-2 font-display text-xl font-semibold"><Tablet className="h-5 w-5 text-primary" />Este aparelho</h2>
-        <label className="mt-4 block text-sm text-muted-foreground">Mesa do tablet de autoatendimento
+        <label className="mt-4 block text-sm text-muted-foreground">{termo.Um} do tablet de autoatendimento
           <input type="number" min={1} value={kioskTable ?? ""} placeholder="Ex.: 12" className={input}
             onChange={(e) => setConfig({ kioskTable: e.target.value ? Number(e.target.value) : null })} />
         </label>
@@ -217,6 +225,71 @@ function Painel({ inicial, aoSair, aoExpirar }: { inicial: ConfigConexao; aoSair
       <Link to="/logs" className="block w-full rounded-xl border border-border py-3 text-center font-semibold">Ver arquivos de log</Link>
       <button onClick={sair} className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-muted-foreground hover:text-foreground"><LogOut className="h-4 w-4" />Sair da área de administrador</button>
     </div>
+  );
+}
+
+/** "Mesa", "Comanda"...: vale para todos os aparelhos. Depois virá do cadastro do FAST. */
+function NomeDoAtendimento({ aoFalhar }: { aoFalhar: (e: unknown) => void }) {
+  const qc = useQueryClient();
+  const [nome, setNome] = useState<NomeAtendimento | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  // Carrega uma vez ao abrir; aoFalhar muda a cada render da tela e não deve recarregar o que está sendo digitado.
+  const falha = useRef(aoFalhar);
+  falha.current = aoFalhar;
+  useEffect(() => {
+    obterNomeAtendimento().then(setNome, (e) => { setNome(NOME_PADRAO); falha.current(e); });
+  }, []);
+
+  if (!nome) return null;
+  const set = <K extends keyof NomeAtendimento>(k: K, v: NomeAtendimento[K]) => setNome({ ...nome, [k]: v });
+  const exemplo = termos({ ...nome, singular: nome.singular.trim() || "Mesa", plural: nome.plural.trim() || "Mesas" });
+
+  const salvar = async () => {
+    setSalvando(true);
+    try {
+      await salvarNomeAtendimento({ data: nome });
+      await qc.invalidateQueries({ queryKey: CHAVE_NOME_ATENDIMENTO });
+      toast.success(`Nome alterado para "${nome.singular.trim()}" em todos os aparelhos`);
+    } catch (e) {
+      const msg = mensagem(e);
+      // Erro de validação (nome vazio ou longo) só avisa; o resto segue o tratamento padrão.
+      if (/singular|plural|20 letras/.test(msg)) toast.error("Preencha o singular e o plural, com até 20 letras.");
+      else aoFalhar(e);
+    } finally { setSalvando(false); }
+  };
+
+  return (
+    <section className={card}>
+      <h2 className="flex items-center gap-2 font-display text-xl font-semibold"><Tag className="h-5 w-5 text-primary" />Nome do atendimento</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Use o mesmo nome do FAST: mesa no restaurante, comanda na padaria ou na balada. Vale para todos os aparelhos.</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {SUGESTOES_NOME.map((s) => (
+          <button key={s.singular} type="button" onClick={() => setNome(s)}
+            className={`rounded-full px-4 py-2 text-sm font-medium ${nome.singular === s.singular ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{s.singular}</button>
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <label className="text-sm text-muted-foreground">Singular
+          <input value={nome.singular} maxLength={20} onChange={(e) => set("singular", e.target.value)} className={input} placeholder="Ex.: Comanda" />
+        </label>
+        <label className="text-sm text-muted-foreground">Plural
+          <input value={nome.plural} maxLength={20} onChange={(e) => set("plural", e.target.value)} className={input} placeholder="Ex.: Comandas" />
+        </label>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-secondary p-1">
+        {([true, false] as const).map((f) => (
+          <button key={String(f)} type="button" onClick={() => set("feminino", f)}
+            className={`rounded-lg py-2 text-sm font-semibold ${nome.feminino === f ? "bg-background shadow" : "text-muted-foreground"}`}>
+            {f ? `"a" ${exemplo.um}` : `"o" ${exemplo.um}`}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-sm text-muted-foreground">Exemplo: <span className="text-foreground">"{exemplo.Um} 12 pediu a conta" · "Pedido {exemplo.da} 12 enviado" · "{exemplo.ocupada}"</span></p>
+      <button onClick={salvar} disabled={salvando} className="mt-4 w-full rounded-xl bg-secondary py-3 font-semibold disabled:opacity-50">
+        {salvando ? "Salvando…" : "Salvar nome"}
+      </button>
+    </section>
   );
 }
 

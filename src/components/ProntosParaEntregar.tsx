@@ -6,6 +6,7 @@ import { tocarAlerta } from "@/lib/alerta";
 import { minutesSince } from "@/lib/mock";
 import { useAcoesSalao, useSalao } from "@/lib/salao";
 import type { Ticket } from "@/lib/salao-tipos";
+import { useTermo } from "@/lib/use-termo";
 
 /** Pedidos prontos já avisados neste aparelho; sobrevive à troca de tela para não bipar de novo. */
 const avisados = new Set<string>();
@@ -19,6 +20,7 @@ const resumo = (t: Ticket) => t.items.map((i) => `${i.qty}× ${i.name}`).join(",
 export function ProntosParaEntregar() {
   const { tickets } = useSalao();
   const { marcarEntregue } = useAcoesSalao();
+  const termo = useTermo();
   const prontos = tickets.filter((t) => t.status === "pronto").sort((a, b) => a.createdAt - b.createdAt);
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export function ProntosParaEntregar() {
     if (novos.length === 0) return;
     novos.forEach((t) => avisados.add(t.id));
     tocarAlerta();
-    for (const t of novos) toast.success(`Mesa ${t.tableId}: pronto para entregar`, { description: resumo(t), duration: 8000 });
+    for (const t of novos) toast.success(`${termo.Um} ${t.tableId}: pronto para entregar`, { description: resumo(t), duration: 8000 });
   }, [prontos]);
 
   if (prontos.length === 0) return null;
@@ -38,7 +40,7 @@ export function ProntosParaEntregar() {
           <li key={t.id} className="flex items-center gap-3">
             {t.sector === "bar" ? <Wine className="h-5 w-5 shrink-0 text-success" /> : <UtensilsCrossed className="h-5 w-5 shrink-0 text-success" />}
             <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">Mesa {t.tableId} · pronto no {t.sector === "bar" ? "bar" : "cozinha"}</div>
+              <div className="truncate font-semibold">{termo.Um} {t.tableId} · pronto {t.sector === "bar" ? "no bar" : "na cozinha"}</div>
               <div className="truncate text-xs text-muted-foreground">{resumo(t)} · {t.waiter} · {minutesSince(t.createdAt)} min</div>
             </div>
             <button onClick={() => marcarEntregue(t.id)} className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-foreground px-3 text-sm font-semibold text-background active:scale-95">

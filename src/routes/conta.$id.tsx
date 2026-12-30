@@ -6,14 +6,16 @@ import { AppShell } from "@/components/AppShell";
 import { contaItens, lineTotal, type LineItem } from "@/lib/store";
 import { useAcoesSalao, useSalao } from "@/lib/salao";
 import { brl } from "@/lib/mock";
+import { useTermo } from "@/lib/use-termo";
+import type { Termos } from "@/lib/termo";
 
 export const Route = createFileRoute("/conta/$id")({
   head: ({ params }) => ({
     meta: [
-      { title: `Conta mesa ${params.id} — FAST Mobile` },
+      { title: `Conta ${params.id} — FAST Mobile` },
       { name: "description", content: "Feche a conta com taxa de serviço, divisão por pessoa e forma de pagamento." },
-      { property: "og:title", content: `Conta mesa ${params.id} — FAST Mobile` },
-      { property: "og:description", content: "Fechamento de conta na mesa." },
+      { property: "og:title", content: `Conta ${params.id} — FAST Mobile` },
+      { property: "og:description", content: "Fechamento de conta pelo celular." },
     ],
   }),
   component: Conta,
@@ -31,6 +33,7 @@ function Conta() {
   const nav = useNavigate();
   const { tickets, tables, servicos } = useSalao();
   const { fecharMesa } = useAcoesSalao();
+  const termo = useTermo();
   const items = contaItens({ tickets, servicos }, id);
   const [service, setService] = useState(true);
   const [people, setPeople] = useState(1);
@@ -42,16 +45,16 @@ function Conta() {
 
   const [preview, setPreview] = useState(false);
   const waiter = tables.find((t) => t.id === id)?.waiter;
-  const receipt = buildReceipt({ id, items, subtotal, fee, total, people, waiter });
+  const receipt = buildReceipt({ id, termo, items, subtotal, fee, total, people, waiter });
 
   const finish = async () => {
     if (!(await fecharMesa(id))) return;
-    toast.success(`Mesa ${id} paga via ${methods.find((m) => m.id === method)?.label} e liberada`);
+    toast.success(`${termo.Um} ${id} pag${termo.fim} via ${methods.find((m) => m.id === method)?.label} e ${termo.liberada}`);
     nav({ to: "/mesas" });
   };
 
   return (
-    <AppShell title={`Conta · Mesa ${id}`} back={<Link to="/pedido/$id" params={{ id: String(id) }} className="shrink-0 rounded-lg p-1 hover:bg-secondary" aria-label="Voltar"><ArrowLeft className="h-5 w-5" /></Link>}>
+    <AppShell title={`Conta · ${termo.Um} ${id}`} back={<Link to="/pedido/$id" params={{ id: String(id) }} className="shrink-0 rounded-lg p-1 hover:bg-secondary" aria-label="Voltar"><ArrowLeft className="h-5 w-5" /></Link>}>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="rounded-2xl border border-border bg-card p-5">
           <h2 className="mb-3 font-display text-lg font-semibold">Consumo</h2>
@@ -107,7 +110,7 @@ function Conta() {
           </button>
           <button disabled={!items.length} onClick={finish}
             className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary font-display text-lg font-semibold text-primary-foreground disabled:opacity-40">
-            <CheckCircle2 className="h-5 w-5" /> Receber e liberar mesa
+            <CheckCircle2 className="h-5 w-5" /> Receber e liberar {termo.um}
           </button>
           <p className="text-center text-xs text-muted-foreground">Pagamento simulado — na versão final emite NFC-e pelo FAST.</p>
         </section>
@@ -116,7 +119,7 @@ function Conta() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 print:static print:bg-transparent print:p-0" onClick={() => setPreview(false)}>
           <div className="max-h-[90vh] overflow-auto rounded-2xl border border-border bg-card p-4 print:max-h-none print:border-0 print:p-0" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between print:hidden">
-              <h3 className="font-display font-semibold">Pré-conta · Mesa {id}</h3>
+              <h3 className="font-display font-semibold">Pré-conta · {termo.Um} {id}</h3>
               <button onClick={() => setPreview(false)} aria-label="Fechar"><X className="h-5 w-5" /></button>
             </div>
             <pre id="cupom" className="rounded-md bg-foreground p-3 font-mono text-[12px] leading-tight text-background print:bg-transparent print:p-0 print:text-black">{receipt}</pre>
@@ -136,14 +139,14 @@ const center = (t: string) => t.slice(0, W).padStart(Math.floor((W + Math.min(t.
 const lr = (l: string, r: string) => { const room = W - r.length - 1; return (l.length > room ? l.slice(0, room) : l).padEnd(room) + " " + r; };
 const money = (v: number) => v.toFixed(2).replace(".", ",");
 
-function buildReceipt({ id, items, subtotal, fee, total, people, waiter }: { id: number; items: LineItem[]; subtotal: number; fee: number; total: number; people: number; waiter?: string | undefined }) {
+function buildReceipt({ id, termo, items, subtotal, fee, total, people, waiter }: { id: number; termo: Termos; items: LineItem[]; subtotal: number; fee: number; total: number; people: number; waiter?: string | undefined }) {
   const line = "-".repeat(W);
   const d = new Date();
   const out = [
     center("RESTAURANTE DEMONSTRACAO"),
     center("CNPJ 00.000.000/0001-00"),
     line,
-    center("*** PRE-CONTA - MESA " + String(id).padStart(2, "0") + " ***"),
+    center(`*** PRE-CONTA - ${termo.cupom} ${String(id).padStart(2, "0")} ***`),
     center("NAO E DOCUMENTO FISCAL"),
     line,
     lr(`Data: ${d.toLocaleDateString("pt-BR")}`, d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })),

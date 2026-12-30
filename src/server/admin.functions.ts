@@ -70,6 +70,26 @@ export const entrarAdmin = createServerFn({ method: "POST" })
     return r;
   });
 
+/**
+ * Como a loja chama o atendimento ("Mesa", "Comanda"...). Não exige login: aparece em todas as telas.
+ * Quando o banco do FAST estiver ligado, este valor passa a vir do cadastro do FAST.
+ */
+export const obterNomeAtendimento = createServerFn({ method: "GET" }).handler(async () => (await lerConfig()).nomeAtendimento);
+
+const nomeSchema = z.object({
+  singular: z.string().trim().min(1, "Informe o nome no singular.").max(20, "Use até 20 letras."),
+  plural: z.string().trim().min(1, "Informe o nome no plural.").max(20, "Use até 20 letras."),
+  feminino: z.boolean(),
+});
+
+export const salvarNomeAtendimento = createServerFn({ method: "POST" })
+  .validator(nomeSchema)
+  .handler(async ({ data }) => {
+    await exigirAdmin();
+    await atualizarConfig((atual) => ({ ...atual, nomeAtendimento: data }));
+    return { ok: true as const };
+  });
+
 /** Confere a senha sem abrir sessão (ex.: sair do autoatendimento). */
 export const conferirSenhaAdmin = createServerFn({ method: "POST" })
   .validator(z.object({ senha: z.string().max(256) }))

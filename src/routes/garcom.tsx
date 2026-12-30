@@ -15,7 +15,7 @@ export const Route = createFileRoute("/garcom")({
   head: () => ({
     meta: [
       { title: "FAST Mobile — Login do garçom" },
-      { name: "description", content: "Entre com o seu usuário e senha do FAST para tirar pedidos na mesa." },
+      { name: "description", content: "Entre com o seu usuário e senha do FAST para tirar pedidos." },
     ],
   }),
   component: Login,

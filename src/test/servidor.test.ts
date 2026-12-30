@@ -91,6 +91,17 @@ describe("arquivo de configuração", () => {
     expect(gravado.adminSenhaHash).not.toBe("");
   });
 
+  it("usa \"Mesa\" quando o arquivo antigo não tem o nome do atendimento e grava o novo nome", async () => {
+    const arquivo = path.join(pasta, "config.json");
+    const { nomeAtendimento: _antigo, ...semNome } = JSON.parse(await readFile(arquivo, "utf8"));
+    await writeFile(arquivo, JSON.stringify(semNome));
+    vi.resetModules();
+    const config = await import("@/server/config.server");
+    expect((await config.lerConfig()).nomeAtendimento).toEqual({ singular: "Mesa", plural: "Mesas", feminino: true });
+    await config.atualizarConfig((c) => ({ ...c, nomeAtendimento: { singular: "Comanda", plural: "Comandas", feminino: true } }));
+    expect(JSON.parse(await readFile(arquivo, "utf8")).nomeAtendimento.singular).toBe("Comanda");
+  });
+
   it("descreve o servidor sem expor credenciais", () => {
     expect(descreverServidor(conexao)).toBe("192.168.0.10:1433");
     expect(descreverServidor({ ...conexao, instancia: "SQLEXPRESS" })).toBe("192.168.0.10\\SQLEXPRESS");

@@ -7,20 +7,20 @@ import { useAcoesSalao, useSalao } from "@/lib/salao";
 import { useQuery } from "@tanstack/react-query";
 import { obterStatusServidor } from "@/server/admin.functions";
 import { brl, minutesSince } from "@/lib/mock";
+import { useTermo } from "@/lib/use-termo";
 
 export const Route = createFileRoute("/mesas")({
   head: () => ({
     meta: [
-      { title: "Mapa de mesas — FAST Mobile" },
-      { name: "description", content: "Veja mesas livres, ocupadas e aguardando conta em tempo real." },
-      { property: "og:title", content: "Mapa de mesas — FAST Mobile" },
-      { property: "og:description", content: "Status de todas as mesas do salão." },
+      { title: "Atendimentos — FAST Mobile" },
+      { name: "description", content: "Veja o que está livre, ocupado e aguardando conta em tempo real." },
+      { property: "og:title", content: "Atendimentos — FAST Mobile" },
+      { property: "og:description", content: "Situação de todos os atendimentos da loja." },
     ],
   }),
   component: Mesas,
 });
 
-const label: Record<TableStatus, string> = { livre: "Livre", ocupada: "Ocupada", conta: "Pediu conta" };
 const style: Record<TableStatus, string> = {
   livre: "border-border bg-card",
   ocupada: "border-primary/60 bg-primary/10",
@@ -31,13 +31,15 @@ const dot: Record<TableStatus, string> = { livre: "bg-success", ocupada: "bg-pri
 function Mesas() {
   const { tables, tickets, chamados, servicos, carregando } = useSalao();
   const { reiniciarDemo } = useAcoesSalao();
+  const termo = useTermo();
+  const label: Record<TableStatus, string> = { livre: "Livre", ocupada: termo.ocupada, conta: "Pediu conta" };
   const { data: status } = useQuery({ queryKey: ["status-servidor"], queryFn: () => obterStatusServidor() });
   const [filter, setFilter] = useState<TableStatus | "todas">("todas");
   const list = tables.filter((t) => filter === "todas" || t.status === filter);
   const count = (s: TableStatus) => tables.filter((t) => t.status === s).length;
 
   return (
-    <AppShell title="Mesas">
+    <AppShell title={termo.Varios}>
       <div className="mb-5 flex flex-wrap items-center gap-2">
         {(["todas", "livre", "ocupada", "conta"] as const).map((f) => (
           <button key={f} onClick={() => setFilter(f)}
@@ -51,7 +53,7 @@ function Mesas() {
           </button>
         )}
       </div>
-      {carregando && <p className="text-sm text-muted-foreground">Carregando mesas…</p>}
+      {carregando && <p className="text-sm text-muted-foreground">Carregando {termo.varios}…</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {list.map((t) => {
           const total = contaTotal({ tickets, servicos }, t.id);
@@ -60,7 +62,7 @@ function Mesas() {
             <div className="flex items-start justify-between">
               <span className="flex items-center gap-2 font-display text-3xl font-bold">
                 {String(t.id).padStart(2, "0")}
-                {chamando && <BellRing className="h-5 w-5 animate-pulse text-warning" aria-label="Mesa chamando" />}
+                {chamando && <BellRing className="h-5 w-5 animate-pulse text-warning" aria-label={`${termo.Um} chamando`} />}
               </span>
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className={`h-2 w-2 rounded-full ${dot[t.status]}`} />{label[t.status]}

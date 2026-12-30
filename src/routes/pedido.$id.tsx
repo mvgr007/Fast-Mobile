@@ -5,16 +5,18 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useStore, lineTotal, contaItens } from "@/lib/store";
 import type { Servico } from "@/lib/salao-tipos";
+import type { Termos } from "@/lib/termo";
 import { novoPedidoId, useAcoesSalao, useSalao, useServicos } from "@/lib/salao";
+import { useTermo } from "@/lib/use-termo";
 import { brl, categories, products, type Product } from "@/lib/mock";
 
 export const Route = createFileRoute("/pedido/$id")({
   head: ({ params }) => ({
     meta: [
-      { title: `Pedido mesa ${params.id} — FAST Mobile` },
-      { name: "description", content: "Cardápio com adicionais e observações para lançar pedidos na mesa." },
-      { property: "og:title", content: `Pedido mesa ${params.id} — FAST Mobile` },
-      { property: "og:description", content: "Lance pedidos direto da mesa." },
+      { title: `Pedido ${params.id} — FAST Mobile` },
+      { name: "description", content: "Cardápio com adicionais e observações para lançar pedidos." },
+      { property: "og:title", content: `Pedido ${params.id} — FAST Mobile` },
+      { property: "og:description", content: "Lance pedidos direto do celular." },
     ],
   }),
   component: Pedido,
@@ -26,6 +28,7 @@ function Pedido() {
   const cart = useStore((s) => s.carts[id]) ?? [];
   const { addToCart, changeQty, clearCart } = useStore();
   const { tickets, servicos: lancados } = useSalao();
+  const termo = useTermo();
   const { enviarPedido, enviando, pedirConta, lancarServico, lancandoServico } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
@@ -52,19 +55,19 @@ function Pedido() {
     pedidoId.current = novoPedidoId();
     clearCart(id);
     setCartOpen(false);
-    toast.success(`Pedido da mesa ${id} enviado para produção`);
+    toast.success(`Pedido ${termo.da} ${id} enviado para produção`);
   };
 
   const confirmarServico = async (s: Servico, qty: number, lancamentoId: string) => {
     if (!(await lancarServico({ lancamentoId, tableId: id, servicoId: s.id, qty }))) return;
     setServico(null);
-    toast.success(`${qty}× ${s.name} lançado na mesa ${id}`);
+    toast.success(`${qty}× ${s.name} lançado ${termo.na} ${id}`);
   };
 
   const cartPanel = (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-border p-4">
-        <h2 className="font-display text-lg font-semibold">Mesa {id} · novo pedido</h2>
+        <h2 className="font-display text-lg font-semibold">{termo.Um} {id} · novo pedido</h2>
         <button className="lg:hidden" onClick={() => setCartOpen(false)} aria-label="Fechar"><X className="h-5 w-5" /></button>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
@@ -88,7 +91,7 @@ function Pedido() {
         ))}
         {consumed.length > 0 && (
           <div className="pt-2">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Já lançado na mesa</h3>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Já lançado {termo.na}</h3>
             {consumed.map((i) => (
               <div key={i.uid} className="flex justify-between py-1 text-sm text-muted-foreground">
                 <span>{i.qty}× {i.name}</span><span>{brl(lineTotal(i))}</span>
@@ -113,7 +116,7 @@ function Pedido() {
   );
 
   return (
-    <AppShell title={`Mesa ${id}`} back={<Link to="/mesas" className="shrink-0 rounded-lg p-1 hover:bg-secondary" aria-label="Voltar"><ArrowLeft className="h-5 w-5" /></Link>}>
+    <AppShell title={`${termo.Um} ${id}`} back={<Link to="/mesas" className="shrink-0 rounded-lg p-1 hover:bg-secondary" aria-label="Voltar"><ArrowLeft className="h-5 w-5" /></Link>}>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
           <div className="relative mb-4">
@@ -163,7 +166,7 @@ function Pedido() {
           <div className="absolute inset-x-0 bottom-0 h-[85vh] rounded-t-2xl border-t border-border bg-card" onClick={(e) => e.stopPropagation()}>{cartPanel}</div>
         </div>
       )}
-      {servico && <ServicoSheet s={servico} enviando={lancandoServico} onClose={() => setServico(null)} onConfirmar={confirmarServico} />}
+      {servico && <ServicoSheet s={servico} termo={termo} enviando={lancandoServico} onClose={() => setServico(null)} onConfirmar={confirmarServico} />}
       {picking && <ProductSheet p={picking} onClose={() => setPicking(null)} onAdd={(item) => { addToCart(id, item); setPicking(null); toast(`${item.qty}× ${item.name} adicionado`); }} />}
     </AppShell>
   );
@@ -192,7 +195,7 @@ function ListaServicos({ servicos, carregando, erro, onEscolher }: { servicos: S
 }
 
 /** Serviço vai direto para a conta, sem carrinho e sem passar pela cozinha. */
-function ServicoSheet({ s, enviando, onClose, onConfirmar }: { s: Servico; enviando: boolean; onClose: () => void; onConfirmar: (s: Servico, qty: number, lancamentoId: string) => void }) {
+function ServicoSheet({ s, termo, enviando, onClose, onConfirmar }: { s: Servico; termo: Termos; enviando: boolean; onClose: () => void; onConfirmar: (s: Servico, qty: number, lancamentoId: string) => void }) {
   const [qty, setQty] = useState(1);
   // Mesmo id se o garçom tocar de novo depois de uma falha de rede: o servidor não lança duas vezes.
   const lancamentoId = useRef(novoPedidoId());
@@ -213,7 +216,7 @@ function ServicoSheet({ s, enviando, onClose, onConfirmar }: { s: Servico; envia
           <button disabled={enviando} onClick={() => onConfirmar(s, qty, lancamentoId.current)}
             className="h-12 flex-1 rounded-xl bg-primary font-semibold text-primary-foreground disabled:opacity-40">Lançar · {brl(s.price * qty)}</button>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">Entra direto na conta da mesa. Não vai para a cozinha.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Entra direto na conta {termo.da}. Não vai para a cozinha.</p>
       </div>
     </div>
   );

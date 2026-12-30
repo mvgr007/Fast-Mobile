@@ -7,6 +7,7 @@ import { CHAVE_GARCOM, useGarcom } from "@/lib/garcom";
 import { sairGarcom } from "@/server/garcom.functions";
 import { Chamados } from "./Chamados";
 import { ProntosParaEntregar } from "./ProntosParaEntregar";
+import { useTermo } from "@/lib/use-termo";
 
 /**
  * `chamados={false}` esconde os avisos das mesas (ex.: painel da cozinha).
@@ -18,6 +19,7 @@ export function AppShell({ title, back, children, chamados = true, exigeGarcom =
   const qc = useQueryClient();
   const { data: garcom, isFetched } = useGarcom();
   const waiter = garcom?.nome ?? null;
+  const termo = useTermo();
 
   useEffect(() => {
     if (exigeGarcom && isFetched && garcom === null) {
@@ -43,7 +45,7 @@ export function AppShell({ title, back, children, chamados = true, exigeGarcom =
           </div>
           <nav className="flex items-center gap-1">
             <Link to="/mesas" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-secondary" activeProps={{ className: "bg-secondary text-foreground" }}>
-              <LayoutGrid className="h-4 w-4" /><span className="hidden sm:inline">Mesas</span>
+              <LayoutGrid className="h-4 w-4" /><span className="hidden sm:inline">{termo.Varios}</span>
             </Link>
             <Link to="/cozinha" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-secondary" activeProps={{ className: "bg-secondary text-foreground" }}>
               <ChefHat className="h-4 w-4" /><span className="hidden sm:inline">Cozinha</span>

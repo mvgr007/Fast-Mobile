@@ -4,6 +4,7 @@ import { Clock } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import type { Ticket } from "@/lib/store";
 import { useAcoesSalao, useSalao } from "@/lib/salao";
+import { useTermo } from "@/lib/use-termo";
 import { minutesSince, type Sector } from "@/lib/mock";
 
 export const Route = createFileRoute("/cozinha")({
@@ -29,6 +30,7 @@ const cols: { key: Etapa; label: string; next?: Etapa; action?: string; dica?: s
 function Cozinha() {
   const { tickets } = useSalao();
   const { mudarTicket } = useAcoesSalao();
+  const termo = useTermo();
   const [sector, setSector] = useState<Sector | "todos">("todos");
   const [, tick] = useState(0);
   useEffect(() => {
@@ -58,7 +60,7 @@ function Cozinha() {
                   return (
                     <div key={t.id} className={`rounded-xl border bg-card p-4 ${c.key === "novo" ? "border-primary" : "border-border"}`}>
                       <div className="mb-2 flex items-center justify-between">
-                        <span className="font-display text-xl font-bold">Mesa {t.tableId}</span>
+                        <span className="font-display text-xl font-bold">{termo.Um} {t.tableId}</span>
                         <span className={`flex items-center gap-1 text-xs ${m > 20 && c.key !== "pronto" ? "text-destructive" : "text-muted-foreground"}`}><Clock className="h-3 w-3" />{m} min</span>
                       </div>
                       <div className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">{t.sector} · {t.waiter}</div>

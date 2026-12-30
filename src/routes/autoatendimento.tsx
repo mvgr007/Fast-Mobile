@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { categories, products, brl, type Product } from "@/lib/mock";
 import { useStore, contaItens, contaTotal, lineTotal } from "@/lib/store";
 import { novoPedidoId, useAcoesSalao, useSalao } from "@/lib/salao";
+import { useTermo } from "@/lib/use-termo";
 import { entrarTelaCheia } from "@/lib/tela-cheia";
 import { registrarErro } from "@/lib/logger";
 import { conferirSenhaAdmin } from "@/server/admin.functions";
@@ -13,9 +14,9 @@ export const Route = createFileRoute("/autoatendimento")({
   head: () => ({
     meta: [
       { title: "FAST Mobile — Autoatendimento" },
-      { name: "description", content: "Faça seu pedido pelo tablet da mesa, acompanhe a conta e chame o garçom." },
+      { name: "description", content: "Faça seu pedido pelo tablet, acompanhe a conta e chame o garçom." },
       { property: "og:title", content: "FAST Mobile — Autoatendimento" },
-      { property: "og:description", content: "Cardápio digital no tablet da mesa." },
+      { property: "og:description", content: "Cardápio digital no tablet." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -28,6 +29,7 @@ function Kiosk() {
   const carts = useStore((s) => s.carts);
   const { addToCart, changeQty, removeItem, clearCart } = useStore.getState();
   const { tickets, chamados, servicos } = useSalao();
+  const termo = useTermo();
   const { enviarPedido, enviando, chamarGarcom, chamando } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
@@ -53,7 +55,7 @@ function Kiosk() {
         <div className="max-w-sm">
           <Settings className="mx-auto h-12 w-12 text-primary" />
           <h1 className="mt-4 font-display text-2xl font-bold">Tablet não configurado</h1>
-          <p className="mt-2 text-muted-foreground">Informe o número da mesa deste tablet nas configurações.</p>
+          <p className="mt-2 text-muted-foreground">Informe o número {termo.da} deste tablet nas configurações.</p>
           <Link to="/config" className="mt-6 inline-block rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground">Abrir configurações</Link>
         </div>
       </div>
@@ -83,7 +85,7 @@ function Kiosk() {
     try {
       const r = await conferirSenhaAdmin({ data: { senha: exitPin } });
       if (!r.ok) {
-        registrarErro("OP_SAIDA_KIOSK", `Mesa ${table}`, { silencioso: true });
+        registrarErro("OP_SAIDA_KIOSK", `${termo.Um} ${table}`, { silencioso: true });
         toast.error(r.erro);
         setExitPin("");
         return;
@@ -118,7 +120,7 @@ function Kiosk() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <span className="rounded-md bg-primary px-2 py-1 font-display text-xs font-bold tracking-wider text-primary-foreground">FAST</span>
-            <h1 className="font-display text-xl font-bold">Mesa {table}</h1>
+            <h1 className="font-display text-xl font-bold">{termo.Um} {table}</h1>
           </div>
           <div className="flex gap-2">
             <button onClick={() => setPanel("cart")} className="relative flex items-center gap-2 rounded-xl bg-secondary px-4 py-3 font-semibold" aria-label="Carrinho"><ShoppingCart className="h-5 w-5" /><span className="hidden sm:inline">Carrinho</span>{cart.length > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-2 text-xs font-bold text-primary-foreground">{cart.reduce((a, i) => a + i.qty, 0)}</span>}</button>

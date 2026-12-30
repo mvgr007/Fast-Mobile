@@ -2,6 +2,8 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { NOME_PADRAO, type NomeAtendimento } from "@/lib/termo";
+
 /**
  * Configuração do servidor FastMobile, gravada em data/config.json.
  * Equivale à seção [SISTEMA] do CONFIG.INI do FAST: fica só no servidor e
@@ -29,6 +31,8 @@ export type ConfigServidor = {
   conexao: ConexaoFast;
   adminSenhaHash: string;
   segredoSessao: string;
+  /** "Mesa", "Comanda"...: como a loja chama o atendimento. */
+  nomeAtendimento: NomeAtendimento;
 };
 
 export const SENHA_ADMIN_PADRAO = "0000";
@@ -72,6 +76,7 @@ function configInicial(): ConfigServidor {
     conexao: { ...CONEXAO_PADRAO },
     adminSenhaHash: gerarHashSenha(SENHA_ADMIN_PADRAO),
     segredoSessao: randomBytes(32).toString("hex"),
+    nomeAtendimento: { ...NOME_PADRAO },
   };
 }
 
@@ -87,6 +92,7 @@ export async function lerConfig(): Promise<ConfigServidor> {
       ...bruto,
       versao: 1,
       conexao: { ...CONEXAO_PADRAO, ...bruto.conexao },
+      nomeAtendimento: { ...NOME_PADRAO, ...bruto.nomeAtendimento },
       // Campo apagado ou deixado vazio volta ao padrão (senha 0000 / novo segredo).
       adminSenhaHash: bruto.adminSenhaHash || base.adminSenhaHash,
       segredoSessao: bruto.segredoSessao || base.segredoSessao,

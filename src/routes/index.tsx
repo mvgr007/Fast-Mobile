@@ -7,14 +7,15 @@ import { obterStatusServidor } from "@/server/admin.functions";
 import { abertoComoApp, entrarTelaCheia, telaCheiaDisponivel, tentarFecharApp } from "@/lib/tela-cheia";
 import { sairGarcom } from "@/server/garcom.functions";
 import { CHAVE_GARCOM } from "@/lib/garcom";
+import { useTermo } from "@/lib/use-termo";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "FAST Mobile — Escolha o modo" },
-      { name: "description", content: "Escolha entre pedidos pelo garçom ou autoatendimento na mesa com o Insertsoft FAST Mobile." },
+      { name: "description", content: "Escolha entre pedidos pelo garçom ou autoatendimento com o Insertsoft FAST Mobile." },
       { property: "og:title", content: "FAST Mobile — Escolha o modo" },
-      { property: "og:description", content: "Modo garçom ou autoatendimento em tablet fixo na mesa." },
+      { property: "og:description", content: "Modo garçom ou autoatendimento em tablet fixo." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/")({
 
 function ModeChoice() {
   const config = useStore((s) => s.config);
+  const termo = useTermo();
   // Só no navegador: no servidor não há document, e o ícone da tela inicial já abre sem barra.
   const [podeTelaCheia, setPodeTelaCheia] = useState(false);
   useEffect(() => setPodeTelaCheia(telaCheiaDisponivel()), []);
@@ -65,13 +67,13 @@ function ModeChoice() {
           <Link to="/garcom" className="group rounded-2xl border border-border bg-card p-8 transition hover:border-primary hover:bg-primary/5">
             <UserRound className="h-12 w-12 text-primary" />
             <h2 className="mt-5 font-display text-2xl font-bold">Modo Garçom</h2>
-            <p className="mt-2 text-muted-foreground">Login por PIN, mapa de mesas, lançamento de pedidos e fechamento de conta.</p>
+            <p className="mt-2 text-muted-foreground">Login com usuário do FAST, mapa de {termo.varios}, lançamento de pedidos e fechamento de conta.</p>
           </Link>
           <Link to="/autoatendimento" className="group rounded-2xl border border-border bg-card p-8 transition hover:border-primary hover:bg-primary/5">
             <Tablet className="h-12 w-12 text-primary" />
             <h2 className="mt-5 font-display text-2xl font-bold">Autoatendimento</h2>
-            <p className="mt-2 text-muted-foreground">Tablet fixo na mesa: o cliente pede, acompanha a conta e chama o garçom.</p>
-            <p className="mt-3 text-sm font-medium text-primary">{config.kioskTable ? `Configurado: Mesa ${config.kioskTable}` : "Mesa ainda não configurada"}</p>
+            <p className="mt-2 text-muted-foreground">Tablet fixo {termo.na}: o cliente pede, acompanha a conta e chama o garçom.</p>
+            <p className="mt-3 text-sm font-medium text-primary">{config.kioskTable ? `Configurado: ${termo.Um} ${config.kioskTable}` : `${termo.Um} ainda não configurad${termo.fim}`}</p>
           </Link>
         </div>
         <div className="mt-6 flex items-center justify-center gap-3 text-sm text-muted-foreground">
