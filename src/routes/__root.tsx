@@ -15,6 +15,7 @@ import { reportarErroDeTela } from "../lib/error-reporting";
 import { useStore } from "@/lib/store";
 import { instalarCapturaGlobal } from "@/lib/logger";
 import { Toaster } from "@/components/ui/sonner";
+import { COR_BARRA, SCRIPT_TEMA } from "@/lib/tema";
 
 function NotFoundComponent() {
   return (
@@ -87,12 +88,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "Insertsoft FAST Mobile: pedidos pelo garçom e autoatendimento." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "theme-color", content: "#1a1614" },
+      // O script do tema troca pela cor do modo escuro quando o aparelho escolheu o escuro.
+      { name: "theme-color", content: COR_BARRA.claro },
       // Ícone na tela inicial abre sem barra de endereço (iPhone/iPad e Android).
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "FAST Mobile" },
-      { name: "apple-mobile-web-app-status-bar-style", content: "black" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -112,8 +114,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
+    // A classe do tema (dark) é posta pelo script antes do React: não é divergência de hidratação.
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
         <HeadContent />
       </head>
       <body className="font-sans antialiased">

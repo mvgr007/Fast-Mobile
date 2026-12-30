@@ -8,6 +8,7 @@ import { abertoComoApp, entrarTelaCheia, telaCheiaDisponivel, tentarFecharApp } 
 import { sairGarcom } from "@/server/garcom.functions";
 import { CHAVE_GARCOM } from "@/lib/garcom";
 import { useTermo } from "@/lib/use-termo";
+import { BotaoTema } from "@/components/BotaoTema";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -76,10 +77,13 @@ function ModeChoice() {
             <p className="mt-3 text-sm font-medium text-primary">{config.kioskTable ? `Configurado: ${termo.Um} ${config.kioskTable}` : `${termo.Um} ainda não configurad${termo.fim}`}</p>
           </Link>
         </div>
-        <div className="mt-6 flex items-center justify-center gap-3 text-sm text-muted-foreground">
-          <span className={`h-2 w-2 rounded-full ${isError ? "bg-destructive" : status?.modo === "fast" ? "bg-primary" : "bg-accent"}`} />
-          {rotulo}
-          <Link to="/config" className="ml-2 flex items-center gap-1 rounded-lg px-3 py-2 hover:bg-secondary"><Settings className="h-4 w-4" />Configurações</Link>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+          <span className="flex w-full items-center justify-center gap-2 sm:w-auto">
+            <span className={`h-2 w-2 rounded-full ${isError ? "bg-destructive" : status?.modo === "fast" ? "bg-primary" : "bg-accent"}`} />
+            {rotulo}
+          </span>
+          <Link to="/config" className="flex items-center gap-1 rounded-lg px-3 py-2 hover:bg-secondary"><Settings className="h-4 w-4" />Configurações</Link>
+          <BotaoTema comTexto />
           {podeTelaCheia && (
             <button onClick={entrarTelaCheia} className="flex items-center gap-1 rounded-lg px-3 py-2 hover:bg-secondary"><Maximize className="h-4 w-4" />Tela cheia</button>
           )}

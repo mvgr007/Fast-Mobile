@@ -122,7 +122,7 @@ function Conta() {
               <h3 className="font-display font-semibold">Pré-conta · {termo.Um} {id}</h3>
               <button onClick={() => setPreview(false)} aria-label="Fechar"><X className="h-5 w-5" /></button>
             </div>
-            <pre id="cupom" className="rounded-md bg-foreground p-3 font-mono text-[12px] leading-tight text-background print:bg-transparent print:p-0 print:text-black">{receipt}</pre>
+            <pre id="cupom" className="rounded-md border border-border bg-white p-3 font-mono text-[12px] leading-tight text-black print:border-0 print:bg-transparent print:p-0">{receipt}</pre>
             <button onClick={() => { window.print(); toast.success("Pré-conta enviada para impressão"); }}
               className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground print:hidden">
               <Printer className="h-4 w-4" /> Imprimir

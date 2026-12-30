@@ -5,6 +5,7 @@ import { LayoutGrid, ChefHat, LogOut } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { CHAVE_GARCOM, useGarcom } from "@/lib/garcom";
 import { sairGarcom } from "@/server/garcom.functions";
+import { BotaoTema } from "./BotaoTema";
 import { Chamados } from "./Chamados";
 import { ProntosParaEntregar } from "./ProntosParaEntregar";
 import { useTermo } from "@/lib/use-termo";
@@ -50,6 +51,7 @@ export function AppShell({ title, back, children, chamados = true, exigeGarcom =
             <Link to="/cozinha" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-secondary" activeProps={{ className: "bg-secondary text-foreground" }}>
               <ChefHat className="h-4 w-4" /><span className="hidden sm:inline">Cozinha</span>
             </Link>
+            <BotaoTema />
             {waiter && (
               <button onClick={sair} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-secondary">
                 <LogOut className="h-4 w-4" /><span className="hidden md:inline">{waiter}</span>
