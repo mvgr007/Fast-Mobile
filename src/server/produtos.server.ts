@@ -16,6 +16,8 @@ export type LinhaViewProdutos = {
   D9_CODIGO: string;
   D9_DESCRICAO: string;
   Qtde: number;
+  /** "S": o FAST controla o estoque e não vende sem quantidade. Outro valor (N, nulo): vende mesmo zerado. */
+  D9_CONTROLAR_ESTOQUE?: string | null;
   ValorVenda: number | null;
   SubGrupo: string;
   Grupo: string;
@@ -24,9 +26,14 @@ export type LinhaViewProdutos = {
 
 // Só leitura, só as colunas usadas.
 const SQL_PRODUTOS = `
-  SELECT D9_CODIGO, D9_DESCRICAO, Qtde, ValorVenda, SubGrupo, Grupo, CaminhoImpressao
+  SELECT D9_CODIGO, D9_DESCRICAO, Qtde, D9_CONTROLAR_ESTOQUE, ValorVenda, SubGrupo, Grupo, CaminhoImpressao
     FROM ViewProdutos
    ORDER BY SubGrupo, D9_DESCRICAO`;
+
+// Estoque na hora do envio, sem o cache do cardápio: só os produtos com controle de estoque.
+const SQL_ESTOQUE = `SELECT D9_CODIGO, Qtde FROM ViewProdutos WHERE D9_CONTROLAR_ESTOQUE = 'S'`;
+
+export const controlaEstoque = (flag: string | null | undefined) => flag?.trim().toUpperCase() === "S";
 
 /**
  * Bebidas vão para o bar; o resto para a cozinha. Provisório: o FAST define a produção
@@ -44,7 +51,38 @@ export function produtoDaLinha(l: LinhaViewProdutos): Product {
     // SubGrupo (CERVEJAS, REFEICAO...) é o que mais se parece com as categorias de um cardápio.
     category: l.SubGrupo.trim() || l.Grupo.trim() || "OUTROS",
     sector: setorDoGrupo(l.Grupo),
+    ...(controlaEstoque(l.D9_CONTROLAR_ESTOQUE) ? { estoque: l.Qtde ?? 0 } : {}),
   };
+}
+
+/** Estoque atual (ViewProdutos.Qtde) dos produtos que o FAST controla, pelo código. */
+export async function lerEstoqueFast(): Promise<Map<string, number>> {
+  try {
+    const pool = await obterPool();
+    const linhas = (await pool.request().query<{ D9_CODIGO: string; Qtde: number | null }>(SQL_ESTOQUE)).recordset;
+    return new Map(linhas.map((l) => [l.D9_CODIGO.trim(), l.Qtde ?? 0]));
+  } catch (erro) {
+    throw new ErroCardapio(`Não foi possível conferir o estoque no FAST. ${explicarErro(erro)}`);
+  }
+}
+
+/**
+ * Confere o pedido contra o estoque. Só produtos com controle de estoque; o mesmo produto em
+ * várias linhas (adicionais ou observações diferentes) soma as quantidades. Devolve o aviso ou null.
+ */
+export function faltaDeEstoque(itens: { productId: string; qty: number }[], produtos: Product[], estoque: Map<string, number>): string | null {
+  const pedido = new Map<string, number>();
+  for (const i of itens) pedido.set(i.productId, (pedido.get(i.productId) ?? 0) + i.qty);
+  for (const [id, qtd] of pedido) {
+    const p = produtos.find((x) => x.id === id);
+    if (!p || p.estoque === undefined) continue;
+    // Produto que deixou de controlar estoque desde o cardápio: some do SQL_ESTOQUE e vende normalmente.
+    if (!estoque.has(id)) continue;
+    const disponivel = Math.max(0, estoque.get(id) ?? 0);
+    if (disponivel <= 0) return `${p.name} está sem estoque no FAST.`;
+    if (qtd > disponivel) return `Estoque insuficiente de ${p.name}: o pedido tem ${qtd} e o FAST tem ${disponivel}.`;
+  }
+  return null;
 }
 
 export function montarCardapio(linhas: LinhaViewProdutos[]): Cardapio {

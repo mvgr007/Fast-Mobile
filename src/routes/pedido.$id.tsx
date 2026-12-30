@@ -151,13 +151,14 @@ function Pedido() {
             {carregandoCardapio && <p className="text-sm text-muted-foreground">Carregando cardápio…</p>}
             {erroCardapio && <p className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive sm:col-span-2 xl:col-span-3">{erroCardapio}</p>}
             {list.map((p) => (
-              <button key={p.id} onClick={() => setPicking(p)} className="overflow-hidden rounded-2xl border border-border bg-card text-left transition hover:border-primary active:scale-[0.98]">
+              <button key={p.id} onClick={() => setPicking(p)} disabled={semEstoque(p)} className="overflow-hidden rounded-2xl border border-border bg-card text-left transition hover:border-primary active:scale-[0.98] disabled:opacity-50 disabled:hover:border-border">
                 <ProductImage p={p} className="aspect-[3/2] w-full" />
                 <div className="p-4">
                 <div className="font-display text-base font-semibold">{p.name}</div>
                 {p.desc && <div className="mt-0.5 text-xs text-muted-foreground">{p.desc}</div>}
                 <div className="mt-3 flex items-center justify-between">
                   <span className="font-semibold text-primary">{brl(p.price)}</span>
+                  {semEstoque(p) && <span className="rounded-md bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-destructive">Sem estoque</span>}
                   <span className="rounded-md bg-secondary px-2 py-0.5 text-[10px] uppercase tracking-wider text-muted-foreground">{p.sector}</span>
                 </div>
                 </div>
@@ -187,6 +188,9 @@ function Pedido() {
 }
 
 const ABA_SERVICOS = "Serviços";
+
+/** Só produtos com controle de estoque no FAST; o servidor confere de novo no envio. */
+const semEstoque = (p: Product) => p.estoque !== undefined && p.estoque <= 0;
 
 function ListaServicos({ servicos, carregando, erro, onEscolher }: { servicos: Servico[]; carregando: boolean; erro: string | null; onEscolher: (s: Servico) => void }) {
   if (carregando) return <p className="text-sm text-muted-foreground">Carregando serviços...</p>;
@@ -278,7 +282,7 @@ function ProductSheet({ p, onClose, onAdd }: { p: Product; onClose: () => void; 
           <div className="flex items-center gap-2">
             <button onClick={() => setQty(Math.max(1, qty - 1))} className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary"><Minus className="h-4 w-4" /></button>
             <span className="w-6 text-center font-display text-lg font-semibold">{qty}</span>
-            <button onClick={() => setQty(qty + 1)} className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary"><Plus className="h-4 w-4" /></button>
+            <button onClick={() => setQty(p.estoque === undefined ? qty + 1 : Math.min(qty + 1, Math.max(1, p.estoque)))} className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary"><Plus className="h-4 w-4" /></button>
           </div>
           <button onClick={() => onAdd({ productId: p.id, name: p.name, qty, unit, addons, notes })}
             className="h-12 flex-1 rounded-xl bg-primary font-semibold text-primary-foreground">Adicionar · {brl(unit * qty)}</button>

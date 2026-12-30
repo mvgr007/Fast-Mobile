@@ -7,7 +7,7 @@ import type { Chamado, LancamentoServico, LineItem, MotivoChamado, Salao, Table,
 
 import { lerConfig, pastaDados, type ModoDados } from "./config.server";
 import { contasDasLinhas, lerContasFast } from "./contas.server";
-import { obterCardapio } from "./produtos.server";
+import { faltaDeEstoque, lerEstoqueFast, obterCardapio } from "./produtos.server";
 import { listarServicos } from "./servicos.server";
 
 /**
@@ -204,6 +204,11 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
     const unit = p.price + adicionais.reduce((t, a) => t + a.price, 0);
     return { item: { ...i, name: p.name, unit, addons: adicionais.map((a) => a.name) }, setor: p.sector };
   });
+  // D9_CONTROLAR_ESTOQUE = "S": não vende sem estoque. Os outros produtos vendem mesmo zerados.
+  if (itens.some((i) => produtos.find((p) => p.id === i.productId)?.estoque !== undefined)) {
+    const falta = faltaDeEstoque(itens, produtos, await lerEstoqueFast());
+    if (falta) throw new ErroSalao(falta);
+  }
   return alterar((s) => {
     const m = mesaParaLancar(s, tableId);
     const porSetor = new Map<Ticket["sector"], LineItem[]>();

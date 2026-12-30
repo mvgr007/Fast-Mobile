@@ -13,6 +13,8 @@ export type Product = {
   desc?: string;
   imageUrl?: string;
   addons?: { name: string; price: number }[];
+  /** Só quando o FAST controla o estoque do produto (D9_CONTROLAR_ESTOQUE = "S"): a quantidade em estoque. */
+  estoque?: number | undefined;
 };
 
 /** Garçons do modo demonstração. No modo FAST, usuário e senha vêm do cadastro do FAST. */

@@ -147,13 +147,13 @@ function Kiosk() {
         {carregandoCardapio && <p className="text-lg text-muted-foreground">Carregando cardápio…</p>}
         {erroCardapio && <p className="text-lg text-destructive sm:col-span-2 lg:col-span-3">Cardápio indisponível no momento. Chame o garçom.</p>}
         {produtos.filter((p) => p.category === cat).map((p) => (
-          <button key={p.id} onClick={() => { setPick(p); setPickQty(1); setStep("confirm"); }}
-            className="overflow-hidden rounded-2xl border border-border bg-card text-left transition active:scale-[0.98]">
+          <button key={p.id} onClick={() => { setPick(p); setPickQty(1); setStep("confirm"); }} disabled={p.estoque !== undefined && p.estoque <= 0}
+            className="overflow-hidden rounded-2xl border border-border bg-card text-left transition active:scale-[0.98] disabled:opacity-50">
             {p.imageUrl ? <img src={p.imageUrl} alt={p.name} loading="lazy" className="aspect-[4/3] w-full object-cover" /> : <div className="flex aspect-[4/3] items-center justify-center bg-secondary font-display text-2xl text-muted-foreground">{p.category}</div>}
             <div className="p-4">
               <div className="font-display text-lg font-semibold">{p.name}</div>
               {p.desc && <div className="text-sm text-muted-foreground">{p.desc}</div>}
-              <div className="mt-2 flex items-center justify-between"><span className="font-display text-xl font-bold text-primary">{brl(p.price)}</span><Plus className="h-6 w-6 rounded-full bg-primary p-1 text-primary-foreground" /></div>
+              <div className="mt-2 flex items-center justify-between"><span className="font-display text-xl font-bold text-primary">{brl(p.price)}</span>{p.estoque !== undefined && p.estoque <= 0 ? <span className="text-sm font-semibold text-destructive">Esgotado</span> : <Plus className="h-6 w-6 rounded-full bg-primary p-1 text-primary-foreground" />}</div>
             </div>
           </button>
         ))}
@@ -168,7 +168,7 @@ function Kiosk() {
                 <div className="mt-5 flex items-center justify-center gap-5">
                   <button onClick={() => setPickQty(Math.max(1, pickQty - 1))} className="rounded-xl bg-secondary p-3" aria-label="Diminuir"><Minus className="h-5 w-5" /></button>
                   <span className="w-10 font-display text-3xl font-bold">{pickQty}</span>
-                  <button onClick={() => setPickQty(pickQty + 1)} className="rounded-xl bg-secondary p-3" aria-label="Aumentar"><Plus className="h-5 w-5" /></button>
+                  <button onClick={() => setPickQty(pick.estoque === undefined ? pickQty + 1 : Math.min(pickQty + 1, Math.max(1, pick.estoque)))} className="rounded-xl bg-secondary p-3" aria-label="Aumentar"><Plus className="h-5 w-5" /></button>
                 </div>
                 <p className="mt-3 font-display text-lg font-semibold text-primary">{brl(pick.price * pickQty)}</p>
                 <div className="mt-5 grid grid-cols-2 gap-3">
