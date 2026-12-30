@@ -76,7 +76,8 @@ describe("sessão do garçom", () => {
 });
 
 describe("login do garçom no FAST (D1_PESSOAS)", () => {
-  const linha = (codigo: number, nome: string, senha: string | null) => ({ D1_CODIGO: codigo, D1_NOMEFANTASIA: nome, D1_SENHA: senha });
+  const linha = (codigo: number, nome: string, senha: string | null, funcionario = true) =>
+    ({ D1_CODIGO: codigo, D1_NOMEFANTASIA: nome, D1_SENHA: senha, FUNCIONARIO: funcionario ? 1 : 0 });
 
   it("aceita a senha certa e guarda o D1_CODIGO do funcionário para o orçamento", async () => {
     const { conferirFuncionario } = await import("@/server/garcom.server");
@@ -96,6 +97,17 @@ describe("login do garçom no FAST (D1_PESSOAS)", () => {
     expect(() => conferirFuncionario([linha(43, "JOAQUIM", "   ")], "1234")).toThrow(msg);
     // Homônimo com senha: vale a senha dele; o sem senha não atrapalha.
     expect(conferirFuncionario([linha(43, "JOAQUIM", ""), linha(44, "JOAQUIM", "1234")], "1234")?.codigo).toBe(44);
+  });
+
+  it("avisa quando a pessoa existe mas não tem a característica FUNCIONÁRIO, mesmo com senha", async () => {
+    const { conferirFuncionario } = await import("@/server/garcom.server");
+    const msg = /MANOEL não está cadastrado com a característica "FUNCIONÁRIO"/;
+    expect(() => conferirFuncionario([linha(50, "MANOEL", "1234", false)], "1234")).toThrow(msg);
+    expect(() => conferirFuncionario([linha(50, "MANOEL", null, false)], "")).toThrow(msg);
+    // Cliente e funcionário com o mesmo nome: vale o funcionário.
+    expect(conferirFuncionario([linha(50, "ANA", "1234", false), linha(51, "ANA", "1234")], "1234")?.codigo).toBe(51);
+    // Cliente com senha não conta: o funcionário homônimo sem senha recebe o aviso de senha.
+    expect(() => conferirFuncionario([linha(50, "ANA", "1234", false), linha(51, "ANA", null)], "1234")).toThrow(/não tem senha cadastrada/);
   });
 
   it("com dois funcionários de mesmo nome, entra o da senha certa; se a senha também for igual, pede para corrigir", async () => {

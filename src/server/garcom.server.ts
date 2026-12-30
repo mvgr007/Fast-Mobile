@@ -40,49 +40,58 @@ const fonteDemonstracao: FonteUsuarios = {
 };
 
 /**
- * Garçons do FAST, como a Insertsoft indicou: pessoas de D1_PESSOAS com o ramo de atividade
- * FUNCIONÁRIO (D7_RAMO_DE_ATIVIDADE). O usuário é o D1_NOMEFANTASIA e a senha fica em
- * D1_SENHA, em texto. A consulta busca só quem está tentando entrar, e a senha é conferida
- * aqui no servidor: nunca sai dele nem vai para o aparelho.
+ * Garçons do FAST, como a Insertsoft indicou: pessoas de D1_PESSOAS com a característica
+ * (ramo de atividade, D7_RAMO_DE_ATIVIDADE) FUNCIONÁRIO. O usuário é o D1_NOMEFANTASIA e a
+ * senha fica em D1_SENHA, em texto. A consulta busca só quem está tentando entrar, com qualquer
+ * característica, para poder dizer o que falta no cadastro; a senha é conferida aqui no
+ * servidor e nunca sai dele nem vai para o aparelho.
  */
-const SQL_FUNCIONARIO = `
-  SELECT a.D1_CODIGO, a.D1_NOMEFANTASIA, a.D1_SENHA
+const SQL_PESSOA = `
+  SELECT a.D1_CODIGO, a.D1_NOMEFANTASIA, a.D1_SENHA,
+         CASE WHEN b.D7_NOME = @ramo THEN 1 ELSE 0 END AS FUNCIONARIO
     FROM D1_PESSOAS a
-    JOIN D7_RAMO_DE_ATIVIDADE b ON a.D7_CODIGO = b.D7_CODIGO
-   WHERE b.D7_NOME = @ramo
-     AND LTRIM(RTRIM(a.D1_NOMEFANTASIA)) = @usuario`;
+    LEFT JOIN D7_RAMO_DE_ATIVIDADE b ON a.D7_CODIGO = b.D7_CODIGO
+   WHERE LTRIM(RTRIM(a.D1_NOMEFANTASIA)) = @usuario`;
 
-type LinhaFuncionario = { D1_CODIGO: number; D1_NOMEFANTASIA: string; D1_SENHA: string | null };
+export type LinhaPessoa = { D1_CODIGO: number; D1_NOMEFANTASIA: string; D1_SENHA: string | null; FUNCIONARIO: number };
 
-const temSenha = (l: LinhaFuncionario) => !!l.D1_SENHA?.trim();
+const temSenha = (l: LinhaPessoa) => !!l.D1_SENHA?.trim();
 
-/** Escolhe o funcionário cuja senha confere. Separado da consulta para poder testar sem banco. */
-export function conferirFuncionario(linhas: LinhaFuncionario[], senha: string): Garcom | null {
-  // Usuário encontrado, mas sem senha no FAST: avisa em vez de dizer "senha incorreta",
-  // porque nenhuma senha vai funcionar até alguém cadastrar uma no FAST.
+/**
+ * Decide o login a partir das pessoas com o nome digitado. Separado da consulta para testar sem banco.
+ * Avisa o que falta no cadastro (característica ou senha) em vez de "senha incorreta", porque
+ * nesses casos nenhuma senha funcionaria até alguém corrigir o cadastro no FAST.
+ */
+export function conferirFuncionario(linhas: LinhaPessoa[], senha: string): Garcom | null {
   const primeiro = linhas[0];
-  if (primeiro && !linhas.some(temSenha)) {
-    throw new ErroLogin(`O usuário ${primeiro.D1_NOMEFANTASIA.trim()} não tem senha cadastrada. A senha deve ser cadastrada no FAST.`);
+  if (!primeiro) return null;
+  const nome = primeiro.D1_NOMEFANTASIA.trim();
+  const funcionarios = linhas.filter((l) => l.FUNCIONARIO === 1);
+  if (funcionarios.length === 0) {
+    throw new ErroLogin(`O usuário ${nome} não está cadastrado com a característica "FUNCIONÁRIO". Para entrar no FAST Mobile, o cadastro no FAST precisa ter essa característica.`);
   }
-  const certos = linhas.filter((l) => temSenha(l) && iguais(senha, l.D1_SENHA!));
+  if (!funcionarios.some(temSenha)) {
+    throw new ErroLogin(`O usuário ${nome} não tem senha cadastrada. A senha deve ser cadastrada no FAST.`);
+  }
+  const certos = funcionarios.filter((l) => temSenha(l) && iguais(senha, l.D1_SENHA!));
   if (certos.length > 1) {
     throw new ErroLogin("Há mais de um funcionário com este nome e senha no FAST. Peça ao responsável para corrigir o cadastro.");
   }
   const f = certos[0];
   if (!f) return null;
-  const nome = f.D1_NOMEFANTASIA.trim();
-  return { usuario: nome, nome, codigo: f.D1_CODIGO };
+  const nomeFuncionario = f.D1_NOMEFANTASIA.trim();
+  return { usuario: nomeFuncionario, nome: nomeFuncionario, codigo: f.D1_CODIGO };
 }
 
 const fonteFast: FonteUsuarios = {
   async autenticar(usuario, senha) {
-    let linhas: LinhaFuncionario[];
+    let linhas: LinhaPessoa[];
     try {
       const pool = await obterPool();
       const r = await pool.request()
         .input("ramo", sql.VarChar(40), "FUNCIONÁRIO")
         .input("usuario", sql.VarChar(100), usuario.trim())
-        .query<LinhaFuncionario>(SQL_FUNCIONARIO);
+        .query<LinhaPessoa>(SQL_PESSOA);
       linhas = r.recordset;
     } catch (erro) {
       // Falha de banco não conta como senha errada; o detalhe fica só no log do servidor.
