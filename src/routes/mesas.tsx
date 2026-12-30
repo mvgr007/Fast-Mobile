@@ -83,7 +83,10 @@ function Mesas() {
               {head}
               <div className="text-sm">
                 <div className="font-semibold">{brl(total)}</div>
-                <div className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-3 w-3" />{minutesSince(t.openedAt)} min · {t.waiter}</div>
+                <div className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-3 w-3" />
+                  {/* Aberta no caixa do FAST: o FastMobile não sabe a hora nem o garçom. */}
+                  {t.openedAt ? `${minutesSince(t.openedAt)} min · ${t.waiter ?? ""}` : "Em uso no FAST"}
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Link to="/pedido/$id" params={{ id: String(t.id) }}

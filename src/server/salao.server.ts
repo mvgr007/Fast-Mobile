@@ -5,15 +5,18 @@ import path from "node:path";
 import { products } from "@/lib/mock";
 import type { Chamado, LancamentoServico, LineItem, MotivoChamado, Salao, Table, TableStatus, Ticket } from "@/lib/salao-tipos";
 
-import { pastaDados } from "./config.server";
+import { lerConfig, pastaDados, type ModoDados } from "./config.server";
+import { contasDasLinhas, lerContasFast } from "./contas.server";
 import { obterCardapio } from "./produtos.server";
 import { listarServicos } from "./servicos.server";
 
 /**
  * Estado do salão (mesas e pedidos de produção) guardado no servidor, para que
  * garçons, cozinha e tablets de autoatendimento vejam a mesma coisa.
- * Fica em memória e é gravado em data/salao.json a cada alteração.
- * Na integração com o FAST, estas operações passam a ler e gravar no banco dele.
+ * Fica em memória e é gravado a cada alteração: data/salao.json na demonstração e
+ * data/salao-fast.json no modo FAST, para os pedidos de exemplo não se misturarem com os reais.
+ * No modo FAST, as mesas/comandas e se estão em uso vêm de D15_CONTAS; pedidos e chamados
+ * ainda ficam aqui até a gravação do orçamento no FAST ser ligada.
  */
 
 const TOTAL_MESAS = 20;
@@ -54,41 +57,91 @@ export function salaoDemonstracao(agora = Date.now()): Persistido {
   };
 }
 
-function arquivo() {
-  return path.join(pastaDados(), "salao.json");
+function arquivo(modo: ModoDados) {
+  return path.join(pastaDados(), modo === "fast" ? "salao-fast.json" : "salao.json");
+}
+
+/** Modo FAST começa sem mesas: elas chegam de D15_CONTAS na primeira leitura. */
+function salaoVazio(): Persistido {
+  return { versao: 1, tables: [], tickets: [], chamados: [], servicos: [], pedidosRecebidos: [] };
 }
 
 let estado: Persistido | undefined;
+let modoEstado: ModoDados | undefined;
 let carregando: Promise<Persistido> | undefined;
 let gravacao: Promise<void> = Promise.resolve();
 
 async function carregar(): Promise<Persistido> {
-  if (estado) return estado;
+  const { modo } = await lerConfig();
+  if (estado && modoEstado === modo) return estado;
   carregando ??= (async () => {
+    let s: Persistido;
     try {
-      estado = JSON.parse(await readFile(arquivo(), "utf8")) as Persistido;
-      estado.pedidosRecebidos ??= [];
-      estado.chamados ??= [];
-      estado.servicos ??= [];
+      s = JSON.parse(await readFile(arquivo(modo), "utf8")) as Persistido;
+      s.pedidosRecebidos ??= [];
+      s.chamados ??= [];
+      s.servicos ??= [];
     } catch (erro) {
       if ((erro as NodeJS.ErrnoException).code !== "ENOENT") throw erro;
-      estado = salaoDemonstracao();
-      await gravar(estado);
+      s = modo === "fast" ? salaoVazio() : salaoDemonstracao();
+      await gravar(s, modo);
     }
-    return estado;
+    estado = s;
+    modoEstado = modo;
+    return s;
   })().finally(() => { carregando = undefined; });
   return carregando;
 }
 
 /** Grava em fila, uma de cada vez, sempre a versão mais recente. */
-function gravar(s: Persistido) {
+function gravar(s: Persistido, modo: ModoDados = modoEstado ?? "demo") {
   gravacao = gravacao.then(async () => {
     await mkdir(pastaDados(), { recursive: true });
-    const temporario = `${arquivo()}.tmp`;
+    const destino = arquivo(modo);
+    const temporario = `${destino}.tmp`;
     await writeFile(temporario, JSON.stringify(s), "utf8");
-    await rename(temporario, arquivo());
+    await rename(temporario, destino);
   });
   return gravacao;
+}
+
+const temConsumo = (s: Persistido, id: number) => s.tickets.some((t) => t.tableId === id) || s.servicos.some((x) => x.tableId === id);
+
+/**
+ * Modo FAST: alinha as mesas com D15_CONTAS. O FAST manda em quais existem e quais estão
+ * em uso; o FastMobile acrescenta o que só ele sabe (garçom, hora, pedido de conta).
+ * Se o banco não responder, segue com a última lista conhecida.
+ */
+async function sincronizarComFast(s: Persistido): Promise<void> {
+  let contas;
+  try {
+    contas = contasDasLinhas(await lerContasFast());
+  } catch (erro) {
+    if (s.tables.length === 0) throw new ErroSalao(erro instanceof Error ? erro.message : String(erro));
+    console.error("[salão] usando a última lista de contas:", erro);
+    return;
+  }
+  const ids = new Set(contas.map((c) => c.id));
+  const mesas: Table[] = contas.map((c) => {
+    const local = s.tables.find((t) => t.id === c.id);
+    const consumo = temConsumo(s, c.id);
+    if (!c.emUso && !consumo) return { id: c.id, status: "livre" };
+    const status: TableStatus = local?.status === "conta" ? "conta" : "ocupada";
+    return { ...local, id: c.id, status, emUsoNoFast: c.emUso };
+  });
+  // Mesa que saiu do FAST mas ainda tem pedido aqui: não some até ser fechada.
+  for (const t of s.tables) if (!ids.has(t.id) && temConsumo(s, t.id)) mesas.push(t);
+  if (JSON.stringify(mesas) === JSON.stringify(s.tables)) return;
+  s.tables = mesas;
+  s.versao += 1;
+  await gravar(s);
+}
+
+/** Estado atual; no modo FAST, já com as mesas alinhadas ao banco do FAST. */
+async function estadoAtual(): Promise<Persistido> {
+  const s = await carregar();
+  if (modoEstado === "fast") await sincronizarComFast(s);
+  return s;
 }
 
 function publico(s: Persistido): Salao {
@@ -96,7 +149,7 @@ function publico(s: Persistido): Salao {
 }
 
 async function alterar(mudar: (s: Persistido) => void): Promise<Salao> {
-  const s = await carregar();
+  const s = await estadoAtual();
   mudar(s);
   s.versao += 1;
   await gravar(s);
@@ -107,12 +160,12 @@ export class ErroSalao extends Error {}
 
 function mesa(s: Persistido, tableId: number) {
   const m = s.tables.find((t) => t.id === tableId);
-  if (!m) throw new ErroSalao(`Mesa ${tableId} não existe.`);
+  if (!m) throw new ErroSalao(`O número ${tableId} não existe no cadastro.`);
   return m;
 }
 
 export async function obterSalao(): Promise<Salao> {
-  return publico(await carregar());
+  return publico(await estadoAtual());
 }
 
 export type NovoItem = Omit<LineItem, "uid">;
@@ -123,7 +176,7 @@ export type NovoItem = Omit<LineItem, "uid">;
  */
 export async function enviarPedido(pedidoId: string, tableId: number, waiter: string, itens: NovoItem[]): Promise<Salao> {
   if (itens.length === 0) throw new ErroSalao("O pedido não tem itens.");
-  const s = await carregar();
+  const s = await estadoAtual();
   if (s.pedidosRecebidos.includes(pedidoId)) return publico(s);
   mesa(s, tableId);
   // Nome, preço, adicionais e setor vêm do cardápio do servidor (FAST), nunca do aparelho.
@@ -158,7 +211,7 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
  * `lancamentoId` vem do aparelho: se o mesmo lançamento chegar de novo, é ignorado.
  */
 export async function lancarServico(lancamentoId: string, tableId: number, waiter: string, servicoId: string, qty: number): Promise<Salao> {
-  const s = await carregar();
+  const s = await estadoAtual();
   if (s.pedidosRecebidos.includes(lancamentoId)) return publico(s);
   mesa(s, tableId);
   const servico = (await listarServicos()).find((x) => x.id === servicoId);
@@ -190,7 +243,7 @@ export async function atualizarTicket(ticketId: string, status: Exclude<Ticket["
  * Dois garçons tocando "Entregue" no mesmo pedido não é erro.
  */
 export async function marcarEntregue(ticketId: string, garcom: string): Promise<Salao> {
-  const s = await carregar();
+  const s = await estadoAtual();
   const t = s.tickets.find((x) => x.id === ticketId);
   if (!t) throw new ErroSalao("Pedido não encontrado. Ele pode ter sido finalizado em outro aparelho.");
   if (t.status === "entregue") return publico(s);
@@ -224,7 +277,7 @@ export async function fecharMesa(tableId: number): Promise<Salao> {
  * com o mesmo motivo para a mesa, não cria outro (cliente tocando várias vezes).
  */
 export async function chamarGarcom(tableId: number, motivo: MotivoChamado): Promise<Salao> {
-  const s = await carregar();
+  const s = await estadoAtual();
   mesa(s, tableId);
   if (motivo === "conta" && !s.tickets.some((t) => t.tableId === tableId) && !s.servicos.some((x) => x.tableId === tableId)) {
     throw new ErroSalao("Ainda não há consumo nesta mesa.");
@@ -239,7 +292,7 @@ export async function chamarGarcom(tableId: number, motivo: MotivoChamado): Prom
 
 /** Garçom confirma que atendeu. Atender duas vezes (dois garçons) não é erro. */
 export async function atenderChamado(chamadoId: string): Promise<Salao> {
-  const s = await carregar();
+  const s = await estadoAtual();
   if (!s.chamados.some((c) => c.id === chamadoId)) return publico(s);
   return alterar((s) => {
     s.chamados = s.chamados.filter((c) => c.id !== chamadoId);
@@ -248,6 +301,7 @@ export async function atenderChamado(chamadoId: string): Promise<Salao> {
 
 export async function reiniciarDemonstracao(): Promise<Salao> {
   const atual = await carregar();
+  if (modoEstado !== "demo") throw new ErroSalao("Reiniciar só é permitido no modo demonstração.");
   const novo = salaoDemonstracao();
   novo.versao = atual.versao + 1;
   estado = novo;
@@ -258,4 +312,5 @@ export async function reiniciarDemonstracao(): Promise<Salao> {
 /** Só para testes: esquece o estado em memória. */
 export function descartarCache() {
   estado = undefined;
+  modoEstado = undefined;
 }

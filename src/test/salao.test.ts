@@ -55,7 +55,7 @@ describe("salão compartilhado", () => {
 
   it("recusa produto fora do cardápio, mesa inexistente e pedido vazio", async () => {
     await expect(enviarPedido("pedido-0002", 5, "Carlos", [{ ...burger, productId: "x" }])).rejects.toThrow(/cardápio/);
-    await expect(enviarPedido("pedido-0003", 99, "Carlos", [burger])).rejects.toThrow(/Mesa 99/);
+    await expect(enviarPedido("pedido-0003", 99, "Carlos", [burger])).rejects.toThrow(/99 não existe/);
     await expect(enviarPedido("pedido-0004", 5, "Carlos", [])).rejects.toThrow(/sem itens|não tem itens/);
   });
 
@@ -134,7 +134,7 @@ describe("salão compartilhado", () => {
     const repetido = await lancarServico("servico-0001", 16, "Patrícia", "s1", 3);
     expect(repetido.servicos.filter((x) => x.tableId === 16)).toHaveLength(1);
     await expect(lancarServico("servico-0002", 16, "Patrícia", "nao-existe", 1)).rejects.toThrow(/não está mais cadastrado/);
-    await expect(lancarServico("servico-0003", 99, "Patrícia", "s1", 1)).rejects.toThrow(/Mesa 99/);
+    await expect(lancarServico("servico-0003", 99, "Patrícia", "s1", 1)).rejects.toThrow(/99 não existe/);
 
     // Só com couvert a mesa já pode pedir a conta; ao fechar, o couvert sai junto.
     await expect(chamarGarcom(16, "conta")).resolves.toBeTruthy();

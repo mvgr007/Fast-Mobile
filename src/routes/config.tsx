@@ -281,20 +281,35 @@ function ServicosDoFast({ aoFalhar }: { aoFalhar: (e: unknown) => void }) {
   );
 }
 
-/** "Mesa", "Comanda"...: vale para todos os aparelhos. Depois virá do cadastro do FAST. */
+/**
+ * "Mesa", "Comanda"...: vale para todos os aparelhos. No modo FAST vem das contas do FAST
+ * (D15_NOME) e esta seção só mostra o nome; o daqui vale na demonstração.
+ */
 function NomeDoAtendimento({ aoFalhar }: { aoFalhar: (e: unknown) => void }) {
   const qc = useQueryClient();
   const [nome, setNome] = useState<NomeAtendimento | null>(null);
+  const [doFast, setDoFast] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
   // Carrega uma vez ao abrir; aoFalhar muda a cada render da tela e não deve recarregar o que está sendo digitado.
   const falha = useRef(aoFalhar);
   falha.current = aoFalhar;
   useEffect(() => {
-    obterNomeAtendimento().then(setNome, (e) => { setNome(NOME_PADRAO); falha.current(e); });
+    obterNomeAtendimento().then(
+      ({ origem, ...n }) => { setNome(n); setDoFast(origem === "fast"); },
+      (e) => { setNome(NOME_PADRAO); falha.current(e); },
+    );
   }, []);
 
   if (!nome) return null;
+  if (doFast) {
+    return (
+      <section className={card}>
+        <h2 className="flex items-center gap-2 font-display text-xl font-semibold"><Tag className="h-5 w-5 text-primary" />Nome do atendimento</h2>
+        <p className="mt-2 text-sm text-muted-foreground">Vem do cadastro de contas do FAST: <span className="font-semibold text-foreground">{nome.singular}</span> ({nome.plural}). Para mudar, altere o nome das contas no FAST.</p>
+      </section>
+    );
+  }
   const set = <K extends keyof NomeAtendimento>(k: K, v: NomeAtendimento[K]) => setNome({ ...nome, [k]: v });
   const exemplo = termos({ ...nome, singular: nome.singular.trim() || "Mesa", plural: nome.plural.trim() || "Mesas" });
 

@@ -3,7 +3,14 @@ import type { Sector } from "./mock";
 /** Tipos do salão compartilhados entre o servidor e as telas. */
 
 export type TableStatus = "livre" | "ocupada" | "conta";
-export type Table = { id: number; status: TableStatus; openedAt?: number | undefined; waiter?: string | undefined };
+export type Table = {
+  id: number;
+  status: TableStatus;
+  openedAt?: number | undefined;
+  waiter?: string | undefined;
+  /** Modo FAST: a conta está "Em Uso" no FAST (pode ter sido aberta no caixa, sem garçom do app). */
+  emUsoNoFast?: boolean | undefined;
+};
 export type LineItem = { uid: string; productId: string; name: string; qty: number; unit: number; addons: string[]; notes: string };
 export type Ticket = {
   id: string;

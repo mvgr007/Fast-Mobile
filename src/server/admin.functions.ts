@@ -13,6 +13,7 @@ import {
   type ConexaoFast,
 } from "./config.server";
 import { fecharPool, testarConexao, validarConexao } from "./fast-db.server";
+import { descartarContas, lerContasFast, nomeDasContas } from "./contas.server";
 import { descartarCardapio } from "./produtos.server";
 import { lerServicosFast } from "./servicos.server";
 
@@ -74,9 +75,17 @@ export const entrarAdmin = createServerFn({ method: "POST" })
 
 /**
  * Como a loja chama o atendimento ("Mesa", "Comanda"...). Não exige login: aparece em todas as telas.
- * Quando o banco do FAST estiver ligado, este valor passa a vir do cadastro do FAST.
+ * No modo FAST vem do D15_NOME das contas; o nome das Configurações fica como reserva
+ * (demonstração, ou banco fora do ar).
  */
-export const obterNomeAtendimento = createServerFn({ method: "GET" }).handler(async () => (await lerConfig()).nomeAtendimento);
+export const obterNomeAtendimento = createServerFn({ method: "GET" }).handler(async () => {
+  const config = await lerConfig();
+  if (config.modo === "fast") {
+    const doFast = await lerContasFast().then(nomeDasContas, () => null);
+    if (doFast) return { ...doFast, origem: "fast" as const };
+  }
+  return { ...config.nomeAtendimento, origem: "config" as const };
+});
 
 const nomeSchema = z.object({
   singular: z.string().trim().min(1, "Informe o nome no singular.").max(20, "Use até 20 letras."),
@@ -133,6 +142,7 @@ export const salvarConfigConexao = createServerFn({ method: "POST" })
     await atualizarConfig((atual) => ({ ...atual, modo: data.modo, conexao }));
     await fecharPool();
     descartarCardapio();
+    descartarContas();
     return { ok: true as const };
   });
 
