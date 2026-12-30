@@ -116,6 +116,13 @@ describe("conexão com o SQL Server do FAST", () => {
     expect(nomeada.options?.instanceName).toBe("SQLEXPRESS");
   });
 
+  it("aceita o TLS antigo de SQL Server 2012 ou anterior, que o OpenSSL 3 recusa por padrão", () => {
+    const tls = montarConfigMssql(conexao).options?.cryptoCredentialsDetails;
+    expect(tls).toMatchObject({ minVersion: "TLSv1" });
+    expect(String((tls as { ciphers?: string }).ciphers)).toContain("@SECLEVEL=0");
+    expect(montarConfigMssql(conexao).options?.trustServerCertificate).toBe(true);
+  });
+
   it("valida campos obrigatórios antes de conectar", async () => {
     expect(validarConexao({ ...conexao, servidor: " " })).toMatch(/servidor/);
     expect(validarConexao({ ...conexao, banco: "" })).toMatch(/banco/);

@@ -23,8 +23,11 @@ export function montarConfigMssql(c: ConexaoFast): sql.config {
       encrypt: c.criptografar,
       // Na rede local o SQL Server costuma usar certificado autoassinado.
       trustServerCertificate: true,
-      // Instalações antigas do FAST (SQL Server 2005/2008) só falam TLS 1.0.
-      cryptoCredentialsDetails: { minVersion: "TLSv1" },
+      // Instalações antigas do FAST (SQL Server 2005/2008/2012) só falam TLS 1.0/1.1. O OpenSSL 3 do
+      // Node recusa esses protocolos mesmo com minVersion, a não ser com SECLEVEL=0; sem isso o
+      // servidor fecha a conexão ("socket hang up") e o SSMS, que usa o TLS do Windows, conecta.
+      // Vale só para a conexão com o banco do FAST.
+      cryptoCredentialsDetails: { minVersion: "TLSv1", ciphers: "DEFAULT:@SECLEVEL=0" },
       enableArithAbort: true,
     },
   };
