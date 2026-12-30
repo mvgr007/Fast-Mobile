@@ -6,10 +6,12 @@ import { registrarErro } from "./logger";
 import type { LineItem, MotivoChamado, Salao, Ticket } from "./salao-tipos";
 import {
   buscarSalao,
+  buscarServicos,
   chamarAtendimento,
   concluirChamado,
   entregarTicket,
   lancarPedido,
+  lancarServicoMesa,
   liberarMesa,
   mudarStatusTicket,
   reiniciarDemo,
@@ -23,7 +25,7 @@ import {
 
 const CHAVE = ["salao"] as const;
 const INTERVALO_MS = 3000;
-const VAZIO: Salao = { versao: 0, tables: [], tickets: [], chamados: [] };
+const VAZIO: Salao = { versao: 0, tables: [], tickets: [], chamados: [], servicos: [] };
 
 export function useSalao() {
   const q = useQuery({
@@ -33,6 +35,12 @@ export function useSalao() {
     refetchIntervalInBackground: false,
   });
   return { ...(q.data ?? VAZIO), carregando: q.isPending, erro: q.isError };
+}
+
+/** Serviços cadastrados (couvert etc.); mudam pouco, então não ficam no polling de 3 s. */
+export function useServicos(ativo = true) {
+  const q = useQuery({ queryKey: ["servicos"], queryFn: () => buscarServicos(), enabled: ativo, staleTime: 5 * 60_000 });
+  return { servicos: q.data ?? [], carregando: q.isPending && ativo, erro: q.error ? mensagem(q.error) : null };
 }
 
 /** Id do pedido gerado no aparelho; não usa crypto.randomUUID porque ele não existe em http:// pela rede local. */
@@ -64,6 +72,9 @@ export function useAcoesSalao() {
   const enviar = useMutation(
     opcoes((v: { pedidoId: string; tableId: number; origem: "garcom" | "autoatendimento"; itens: Omit<LineItem, "uid">[] }) => lancarPedido({ data: v })),
   );
+  const servico = useMutation(
+    opcoes((v: { lancamentoId: string; tableId: number; servicoId: string; qty: number }) => lancarServicoMesa({ data: v })),
+  );
   const ticket = useMutation(opcoes((v: { ticketId: string; status: Exclude<Ticket["status"], "entregue"> }) => mudarStatusTicket({ data: v })));
   const entregar = useMutation(opcoes((ticketId: string) => entregarTicket({ data: { ticketId } })));
   const conta = useMutation(opcoes((tableId: number) => solicitarConta({ data: { tableId } })));
@@ -80,6 +91,8 @@ export function useAcoesSalao() {
   return {
     enviarPedido: ok(enviar.mutateAsync),
     enviando: enviar.isPending,
+    lancarServico: ok(servico.mutateAsync),
+    lancandoServico: servico.isPending,
     mudarTicket: ticket.mutate,
     marcarEntregue: entregar.mutate,
     pedirConta: ok(conta.mutateAsync),

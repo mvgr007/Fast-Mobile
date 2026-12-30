@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { BellRing, Clock, Plus, Receipt, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { tableTotal, type TableStatus } from "@/lib/store";
+import { contaTotal, type TableStatus } from "@/lib/store";
 import { useAcoesSalao, useSalao } from "@/lib/salao";
 import { useQuery } from "@tanstack/react-query";
 import { obterStatusServidor } from "@/server/admin.functions";
@@ -29,7 +29,7 @@ const style: Record<TableStatus, string> = {
 const dot: Record<TableStatus, string> = { livre: "bg-success", ocupada: "bg-primary", conta: "bg-warning" };
 
 function Mesas() {
-  const { tables, tickets, chamados, carregando } = useSalao();
+  const { tables, tickets, chamados, servicos, carregando } = useSalao();
   const { reiniciarDemo } = useAcoesSalao();
   const { data: status } = useQuery({ queryKey: ["status-servidor"], queryFn: () => obterStatusServidor() });
   const [filter, setFilter] = useState<TableStatus | "todas">("todas");
@@ -54,7 +54,7 @@ function Mesas() {
       {carregando && <p className="text-sm text-muted-foreground">Carregando mesas…</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         {list.map((t) => {
-          const total = tableTotal(tickets, t.id);
+          const total = contaTotal({ tickets, servicos }, t.id);
           const chamando = chamados.some((c) => c.tableId === t.id);
           const head = (
             <div className="flex items-start justify-between">

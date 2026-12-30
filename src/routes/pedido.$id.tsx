@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Minus, Plus, Search, Send, Receipt, X } from "lucide-react";
+import { ArrowLeft, Minus, Music, Plus, Search, Send, Receipt, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { useStore, lineTotal, tableItems } from "@/lib/store";
-import { novoPedidoId, useAcoesSalao, useSalao } from "@/lib/salao";
+import { useStore, lineTotal, contaItens } from "@/lib/store";
+import type { Servico } from "@/lib/salao-tipos";
+import { novoPedidoId, useAcoesSalao, useSalao, useServicos } from "@/lib/salao";
 import { brl, categories, products, type Product } from "@/lib/mock";
 
 export const Route = createFileRoute("/pedido/$id")({
@@ -24,12 +25,16 @@ function Pedido() {
   const nav = useNavigate();
   const cart = useStore((s) => s.carts[id]) ?? [];
   const { addToCart, changeQty, clearCart } = useStore();
-  const { tickets } = useSalao();
-  const { enviarPedido, enviando, pedirConta } = useAcoesSalao();
+  const { tickets, servicos: lancados } = useSalao();
+  const { enviarPedido, enviando, pedirConta, lancarServico, lancandoServico } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
-  const [cat, setCat] = useState(categories[0]);
+  // "Serviços" fica junto das categorias do cardápio, mas lista o cadastro de serviços.
+  const [cat, setCat] = useState<string>(categories[0] ?? ABA_SERVICOS);
   const [q, setQ] = useState("");
+  const abaServicos = cat === ABA_SERVICOS && !q;
+  const { servicos, carregando: carregandoServicos, erro: erroServicos } = useServicos(abaServicos);
+  const [servico, setServico] = useState<Servico | null>(null);
   const [picking, setPicking] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
@@ -37,7 +42,7 @@ function Pedido() {
     () => products.filter((p) => (q ? p.name.toLowerCase().includes(q.toLowerCase()) : p.category === cat)),
     [cat, q],
   );
-  const consumed = tableItems(tickets, id);
+  const consumed = contaItens({ tickets, servicos: lancados }, id);
   const cartTotal = cart.reduce((a, i) => a + lineTotal(i), 0);
   const cartQty = cart.reduce((a, i) => a + i.qty, 0);
 
@@ -48,6 +53,12 @@ function Pedido() {
     clearCart(id);
     setCartOpen(false);
     toast.success(`Pedido da mesa ${id} enviado para produção`);
+  };
+
+  const confirmarServico = async (s: Servico, qty: number, lancamentoId: string) => {
+    if (!(await lancarServico({ lancamentoId, tableId: id, servicoId: s.id, qty }))) return;
+    setServico(null);
+    toast.success(`${qty}× ${s.name} lançado na mesa ${id}`);
   };
 
   const cartPanel = (
@@ -112,12 +123,15 @@ function Pedido() {
           </div>
           {!q && (
             <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {categories.map((c) => (
+              {[...categories, ABA_SERVICOS].map((c) => (
                 <button key={c} onClick={() => setCat(c)}
                   className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium ${cat === c ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{c}</button>
               ))}
             </div>
           )}
+          {abaServicos ? (
+            <ListaServicos servicos={servicos} carregando={carregandoServicos} erro={erroServicos} onEscolher={setServico} />
+          ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {list.map((p) => (
               <button key={p.id} onClick={() => setPicking(p)} className="overflow-hidden rounded-2xl border border-border bg-card text-left transition hover:border-primary active:scale-[0.98]">
@@ -133,6 +147,7 @@ function Pedido() {
               </button>
             ))}
           </div>
+          )}
         </div>
         <aside className="hidden h-[calc(100vh-110px)] rounded-2xl border border-border bg-card lg:sticky lg:top-20 lg:block">{cartPanel}</aside>
       </div>
@@ -148,8 +163,59 @@ function Pedido() {
           <div className="absolute inset-x-0 bottom-0 h-[85vh] rounded-t-2xl border-t border-border bg-card" onClick={(e) => e.stopPropagation()}>{cartPanel}</div>
         </div>
       )}
+      {servico && <ServicoSheet s={servico} enviando={lancandoServico} onClose={() => setServico(null)} onConfirmar={confirmarServico} />}
       {picking && <ProductSheet p={picking} onClose={() => setPicking(null)} onAdd={(item) => { addToCart(id, item); setPicking(null); toast(`${item.qty}× ${item.name} adicionado`); }} />}
     </AppShell>
+  );
+}
+
+const ABA_SERVICOS = "Serviços";
+
+function ListaServicos({ servicos, carregando, erro, onEscolher }: { servicos: Servico[]; carregando: boolean; erro: string | null; onEscolher: (s: Servico) => void }) {
+  if (carregando) return <p className="text-sm text-muted-foreground">Carregando serviços...</p>;
+  if (erro) return <p className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">{erro}</p>;
+  if (servicos.length === 0) return <p className="text-sm text-muted-foreground">Nenhum serviço cadastrado no FAST.</p>;
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {servicos.map((s) => (
+        <button key={s.id} onClick={() => onEscolher(s)} className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary active:scale-[0.98]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-secondary"><Music className="h-5 w-5 text-primary" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-base font-semibold">{s.name}</span>
+            {s.desc && <span className="mt-0.5 block text-xs text-muted-foreground">{s.desc}</span>}
+            <span className="mt-2 block font-semibold text-primary">{brl(s.price)}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Serviço vai direto para a conta, sem carrinho e sem passar pela cozinha. */
+function ServicoSheet({ s, enviando, onClose, onConfirmar }: { s: Servico; enviando: boolean; onClose: () => void; onConfirmar: (s: Servico, qty: number, lancamentoId: string) => void }) {
+  const [qty, setQty] = useState(1);
+  // Mesmo id se o garçom tocar de novo depois de uma falha de rede: o servidor não lança duas vezes.
+  const lancamentoId = useRef(novoPedidoId());
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-background/70 sm:items-center" onClick={onClose}>
+      <div className="w-full max-w-md rounded-t-2xl border border-border bg-card p-5 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between">
+          <div><h3 className="font-display text-xl font-bold">{s.name}</h3>{s.desc && <p className="text-sm text-muted-foreground">{s.desc}</p>}</div>
+          <button onClick={onClose} aria-label="Fechar"><X className="h-5 w-5" /></button>
+        </div>
+        <h4 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Quantidade</h4>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setQty(Math.max(1, qty - 1))} className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary" aria-label="Diminuir"><Minus className="h-4 w-4" /></button>
+            <span className="w-8 text-center font-display text-lg font-semibold">{qty}</span>
+            <button onClick={() => setQty(qty + 1)} className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary" aria-label="Aumentar"><Plus className="h-4 w-4" /></button>
+          </div>
+          <button disabled={enviando} onClick={() => onConfirmar(s, qty, lancamentoId.current)}
+            className="h-12 flex-1 rounded-xl bg-primary font-semibold text-primary-foreground disabled:opacity-40">Lançar · {brl(s.price * qty)}</button>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">Entra direto na conta da mesa. Não vai para a cozinha.</p>
+      </div>
+    </div>
   );
 }
 

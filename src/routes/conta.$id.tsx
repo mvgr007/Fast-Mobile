@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ArrowLeft, Banknote, CreditCard, Minus, Plus, QrCode, CheckCircle2, Printer, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { lineTotal, tableItems, type LineItem } from "@/lib/store";
+import { contaItens, lineTotal, type LineItem } from "@/lib/store";
 import { useAcoesSalao, useSalao } from "@/lib/salao";
 import { brl } from "@/lib/mock";
 
@@ -29,9 +29,9 @@ const methods = [
 function Conta() {
   const id = Number(Route.useParams().id);
   const nav = useNavigate();
-  const { tickets, tables } = useSalao();
+  const { tickets, tables, servicos } = useSalao();
   const { fecharMesa } = useAcoesSalao();
-  const items = tableItems(tickets, id);
+  const items = contaItens({ tickets, servicos }, id);
   const [service, setService] = useState(true);
   const [people, setPeople] = useState(1);
   const [method, setMethod] = useState("pix");

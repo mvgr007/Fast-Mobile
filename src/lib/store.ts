@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 import type { LineItem } from "./salao-tipos";
 
 export type { LineItem, Table, TableStatus, Ticket } from "./salao-tipos";
-export { lineTotal, tableItems, tableTotal } from "./salao-tipos";
+export { contaItens, contaTotal, lineTotal, tableItems, tableTotal } from "./salao-tipos";
 
 /**
  * Estado que pertence só a este aparelho: garçom logado, carrinhos ainda não

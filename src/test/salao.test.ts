@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { tableItems } from "@/lib/salao-tipos";
+import { contaItens, contaTotal, tableItems } from "@/lib/salao-tipos";
 import {
   atenderChamado,
   atualizarTicket,
@@ -12,6 +12,7 @@ import {
   descartarCache,
   enviarPedido,
   fecharMesa,
+  lancarServico,
   marcarEntregue,
   obterSalao,
   pedirConta,
@@ -110,6 +111,25 @@ describe("salão compartilhado", () => {
     expect(s.tables.find((t) => t.id === 12)?.status).toBe("conta");
     expect(s.chamados.some((c) => c.tableId === 12 && c.motivo === "conta")).toBe(true);
     expect((await fecharMesa(12)).chamados.some((c) => c.tableId === 12)).toBe(false);
+  });
+
+  it("lança couvert na conta com o preço do cadastro, sem ir para a cozinha e sem duplicar", async () => {
+    const antes = await obterSalao();
+    const s = await lancarServico("servico-0001", 16, "Patrícia", "s1", 3);
+    expect(s.tickets.length).toBe(antes.tickets.length);
+    expect(s.servicos.filter((x) => x.tableId === 16)).toMatchObject([{ name: "Couvert artístico", qty: 3, unit: 15, waiter: "Patrícia" }]);
+    expect(s.tables.find((t) => t.id === 16)).toMatchObject({ status: "ocupada", waiter: "Patrícia" });
+    expect(contaItens(s, 16).map((i) => i.name)).toEqual(["Couvert artístico"]);
+    expect(contaTotal(s, 16)).toBe(45);
+
+    const repetido = await lancarServico("servico-0001", 16, "Patrícia", "s1", 3);
+    expect(repetido.servicos.filter((x) => x.tableId === 16)).toHaveLength(1);
+    await expect(lancarServico("servico-0002", 16, "Patrícia", "nao-existe", 1)).rejects.toThrow(/não está mais cadastrado/);
+    await expect(lancarServico("servico-0003", 99, "Patrícia", "s1", 1)).rejects.toThrow(/Mesa 99/);
+
+    // Só com couvert a mesa já pode pedir a conta; ao fechar, o couvert sai junto.
+    await expect(chamarGarcom(16, "conta")).resolves.toBeTruthy();
+    expect((await fecharMesa(16)).servicos.some((x) => x.tableId === 16)).toBe(false);
   });
 
   it("reinicia a demonstração mantendo a versão crescente", async () => {

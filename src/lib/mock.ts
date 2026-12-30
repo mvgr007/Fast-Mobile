@@ -54,5 +54,12 @@ export const products: Product[] = [
   { id: "p16", imageUrl: petit, name: "Petit Gâteau", price: 24, category: "Sobremesas", sector: "cozinha", addons: [{ name: "Bola extra de sorvete", price: 6 }] },
 ];
 
+/** Serviços do modo demonstração. No modo FAST, vêm do cadastro de serviços do FAST. */
+export const servicosDemo: { id: string; name: string; price: number; desc?: string }[] = [
+  { id: "s1", name: "Couvert artístico", price: 15, desc: "Por pessoa" },
+  { id: "s2", name: "Couvert", price: 9, desc: "Pão, manteiga e pastas, por pessoa" },
+  { id: "s3", name: "Taxa de rolha", price: 40, desc: "Por garrafa trazida pelo cliente" },
+];
+
 export const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const minutesSince = (t?: number) => (t ? Math.max(0, Math.floor((Date.now() - t) / 60000)) : 0);

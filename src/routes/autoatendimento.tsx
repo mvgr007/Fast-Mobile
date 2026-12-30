@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Bell, Receipt, ShoppingCart, Minus, Plus, Settings, X, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { categories, products, brl, type Product } from "@/lib/mock";
-import { useStore, tableItems, tableTotal, lineTotal } from "@/lib/store";
+import { useStore, contaItens, contaTotal, lineTotal } from "@/lib/store";
 import { novoPedidoId, useAcoesSalao, useSalao } from "@/lib/salao";
 import { entrarTelaCheia } from "@/lib/tela-cheia";
 import { registrarErro } from "@/lib/logger";
@@ -27,7 +27,7 @@ function Kiosk() {
   const table = useStore((s) => s.config.kioskTable);
   const carts = useStore((s) => s.carts);
   const { addToCart, changeQty, removeItem, clearCart } = useStore.getState();
-  const { tickets, chamados } = useSalao();
+  const { tickets, chamados, servicos } = useSalao();
   const { enviarPedido, enviando, chamarGarcom, chamando } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
@@ -62,7 +62,7 @@ function Kiosk() {
 
   const cart = carts[table] ?? [];
   const cartTotal = cart.reduce((a, i) => a + lineTotal(i), 0);
-  const sent = tableItems(tickets, table);
+  const sent = contaItens({ tickets, servicos }, table);
   const send = async () => {
     const itens = cart.map(({ uid: _uid, ...i }) => i);
     if (!(await enviarPedido({ pedidoId: pedidoId.current, tableId: table, origem: "autoatendimento", itens }))) return;
@@ -227,7 +227,7 @@ function Kiosk() {
                 {sent.length === 0 ? <p className="text-muted-foreground">Nenhum item pedido ainda.</p> : sent.map((i) => (
                   <div key={i.uid} className="flex justify-between border-b border-border py-2"><span>{i.qty}× {i.name}</span><span>{brl(lineTotal(i))}</span></div>
                 ))}
-                <div className="mt-4 flex justify-between font-display text-xl font-bold"><span>Total</span><span>{brl(tableTotal(tickets, table))}</span></div>
+                <div className="mt-4 flex justify-between font-display text-xl font-bold"><span>Total</span><span>{brl(contaTotal({ tickets, servicos }, table))}</span></div>
                 <button onClick={async () => { if (!(await chamarGarcom({ tableId: table, motivo: "conta" }))) return; setPanel(null); toast.success("Fechamento solicitado! O garçom trará sua conta."); }} disabled={!sent.length}
                   className="mt-5 w-full rounded-xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground disabled:opacity-50">Pedir fechamento da conta</button>
               </>

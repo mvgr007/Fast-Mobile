@@ -3,12 +3,14 @@ import { z } from "zod";
 
 import { lerConfig } from "./config.server";
 import { exigirGarcom } from "./garcom.server";
+import { listarServicos } from "./servicos.server";
 import {
   atenderChamado,
   atualizarTicket,
   chamarGarcom,
   enviarPedido,
   fecharMesa,
+  lancarServico,
   marcarEntregue,
   obterSalao,
   pedirConta,
@@ -43,6 +45,26 @@ export const lancarPedido = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const waiter = data.origem === "autoatendimento" ? "Autoatendimento" : (await exigirGarcom()).nome;
     return enviarPedido(data.pedidoId, data.tableId, waiter, data.itens);
+  });
+
+/** Cadastro de serviços (couvert etc.) para o garçom escolher. */
+export const buscarServicos = createServerFn({ method: "GET" }).handler(async () => {
+  await exigirGarcom();
+  return listarServicos();
+});
+
+export const lancarServicoMesa = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      lancamentoId: z.string().min(8).max(64),
+      tableId: mesaSchema,
+      servicoId: z.string().min(1).max(64),
+      qty: z.number().int().min(1).max(999),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { nome } = await exigirGarcom();
+    return lancarServico(data.lancamentoId, data.tableId, nome, data.servicoId, data.qty);
   });
 
 export const mudarStatusTicket = createServerFn({ method: "POST" })

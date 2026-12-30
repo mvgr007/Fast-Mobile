@@ -3,9 +3,10 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { products } from "@/lib/mock";
-import type { Chamado, LineItem, MotivoChamado, Salao, Table, TableStatus, Ticket } from "@/lib/salao-tipos";
+import type { Chamado, LancamentoServico, LineItem, MotivoChamado, Salao, Table, TableStatus, Ticket } from "@/lib/salao-tipos";
 
 import { pastaDados } from "./config.server";
+import { listarServicos } from "./servicos.server";
 
 /**
  * Estado do salão (mesas e pedidos de produção) guardado no servidor, para que
@@ -47,6 +48,7 @@ export function salaoDemonstracao(agora = Date.now()): Persistido {
       t(12, "bar", [item("p10", 3)], "novo", 4, "Rafael"),
     ],
     chamados: [],
+    servicos: [],
     pedidosRecebidos: [],
   };
 }
@@ -66,6 +68,7 @@ async function carregar(): Promise<Persistido> {
       estado = JSON.parse(await readFile(arquivo(), "utf8")) as Persistido;
       estado.pedidosRecebidos ??= [];
       estado.chamados ??= [];
+      estado.servicos ??= [];
     } catch (erro) {
       if ((erro as NodeJS.ErrnoException).code !== "ENOENT") throw erro;
       estado = salaoDemonstracao();
@@ -88,7 +91,7 @@ function gravar(s: Persistido) {
 }
 
 function publico(s: Persistido): Salao {
-  return { versao: s.versao, tables: s.tables, tickets: s.tickets, chamados: s.chamados };
+  return { versao: s.versao, tables: s.tables, tickets: s.tickets, chamados: s.chamados, servicos: s.servicos };
 }
 
 async function alterar(mudar: (s: Persistido) => void): Promise<Salao> {
@@ -143,6 +146,29 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
   });
 }
 
+/**
+ * Lança um serviço (couvert, couvert artístico...) na conta da mesa. Não vai para a cozinha.
+ * Nome e preço vêm do cadastro no servidor, nunca do aparelho.
+ * `lancamentoId` vem do aparelho: se o mesmo lançamento chegar de novo, é ignorado.
+ */
+export async function lancarServico(lancamentoId: string, tableId: number, waiter: string, servicoId: string, qty: number): Promise<Salao> {
+  const s = await carregar();
+  if (s.pedidosRecebidos.includes(lancamentoId)) return publico(s);
+  mesa(s, tableId);
+  const servico = (await listarServicos()).find((x) => x.id === servicoId);
+  if (!servico) throw new ErroSalao("Este serviço não está mais cadastrado.");
+  return alterar((s) => {
+    const m = mesa(s, tableId);
+    const agora = Date.now();
+    const lancamento: LancamentoServico = { id: uid(), tableId, servicoId, name: servico.name, qty, unit: servico.price, createdAt: agora, waiter };
+    s.servicos.push(lancamento);
+    if (m.status === "livre") m.status = "ocupada";
+    m.openedAt ??= agora;
+    m.waiter ??= waiter;
+    s.pedidosRecebidos = [...s.pedidosRecebidos, lancamentoId].slice(-MAX_PEDIDOS_LEMBRADOS);
+  });
+}
+
 /** Andamento na cozinha: novo → preparando → pronto. A entrega é do garçom (marcarEntregue). */
 export async function atualizarTicket(ticketId: string, status: Exclude<Ticket["status"], "entregue">): Promise<Salao> {
   return alterar((s) => {
@@ -182,6 +208,7 @@ export async function fecharMesa(tableId: number): Promise<Salao> {
     mesa(s, tableId);
     s.tickets = s.tickets.filter((t) => t.tableId !== tableId);
     s.chamados = s.chamados.filter((c) => c.tableId !== tableId);
+    s.servicos = s.servicos.filter((x) => x.tableId !== tableId);
     s.tables = s.tables.map((t) => (t.id === tableId ? { id: t.id, status: "livre" } : t));
   });
 }
@@ -193,7 +220,7 @@ export async function fecharMesa(tableId: number): Promise<Salao> {
 export async function chamarGarcom(tableId: number, motivo: MotivoChamado): Promise<Salao> {
   const s = await carregar();
   mesa(s, tableId);
-  if (motivo === "conta" && !s.tickets.some((t) => t.tableId === tableId)) {
+  if (motivo === "conta" && !s.tickets.some((t) => t.tableId === tableId) && !s.servicos.some((x) => x.tableId === tableId)) {
     throw new ErroSalao("Ainda não há consumo nesta mesa.");
   }
   if (s.chamados.some((c) => c.tableId === tableId && c.motivo === motivo)) return publico(s);

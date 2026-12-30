@@ -22,9 +22,37 @@ export type Ticket = {
 export type MotivoChamado = "atendimento" | "conta";
 export type Chamado = { id: string; tableId: number; motivo: MotivoChamado; createdAt: number };
 
+/**
+ * Serviço cadastrado no FAST (couvert, couvert artístico, taxa de rolha...).
+ * Não passa pela cozinha: entra direto na conta da mesa. No FAST, vai para D48_LANCTO_ORCAMENTO_OUTROS.
+ */
+export type Servico = { id: string; name: string; price: number; desc?: string | undefined };
+export type LancamentoServico = {
+  id: string;
+  tableId: number;
+  servicoId: string;
+  name: string;
+  qty: number;
+  unit: number;
+  createdAt: number;
+  waiter: string;
+};
+
 /** Estado do salão visto por todos os aparelhos. `versao` sobe a cada alteração. */
-export type Salao = { versao: number; tables: Table[]; tickets: Ticket[]; chamados: Chamado[] };
+export type Salao = { versao: number; tables: Table[]; tickets: Ticket[]; chamados: Chamado[]; servicos: LancamentoServico[] };
 
 export const lineTotal = (i: LineItem) => i.qty * i.unit;
 export const tableItems = (tickets: Ticket[], tableId: number) => tickets.filter((t) => t.tableId === tableId).flatMap((t) => t.items);
 export const tableTotal = (tickets: Ticket[], tableId: number) => tableItems(tickets, tableId).reduce((a, i) => a + lineTotal(i), 0);
+
+/** Serviço lançado, no mesmo formato de um item, para listar na conta e na pré-conta. */
+export const servicoComoItem = (s: LancamentoServico): LineItem =>
+  ({ uid: s.id, productId: `servico:${s.servicoId}`, name: s.name, qty: s.qty, unit: s.unit, addons: [], notes: "" });
+
+/** Tudo o que a mesa consumiu: produtos e serviços. */
+export const contaItens = (s: Pick<Salao, "tickets" | "servicos">, tableId: number) => [
+  ...tableItems(s.tickets, tableId),
+  ...s.servicos.filter((x) => x.tableId === tableId).map(servicoComoItem),
+];
+export const contaTotal = (s: Pick<Salao, "tickets" | "servicos">, tableId: number) =>
+  contaItens(s, tableId).reduce((a, i) => a + lineTotal(i), 0);
