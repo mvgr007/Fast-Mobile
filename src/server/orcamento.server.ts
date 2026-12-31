@@ -134,6 +134,36 @@ async function lerCustos(req: () => sql.Request, codigos: string[]): Promise<Map
   return new Map(linhas.map((l) => [l.D9_CODIGO.trim(), { custo: l.custo ?? 0, comissao: l.comissao ?? 0 }]));
 }
 
+/** Como o FAST escreve o status da conta em uso (D15_STATUS). */
+export const STATUS_CONTA_EM_USO = "Em Uso";
+
+// Só troca se ainda estiver "Disponível" (sem diferenciar maiúsculas e acentos): não mexe em
+// conta Reservada, Bloqueada etc., nem desfaz uma mudança feita no caixa ao mesmo tempo.
+const SQL_CONTA_EM_USO = `
+  UPDATE D15_CONTAS SET D15_STATUS = @emUso
+   WHERE D15_CODIGO = @comanda AND D59_CODIGO = 1
+     AND UPPER(LTRIM(RTRIM(D15_STATUS))) COLLATE Latin1_General_CI_AI = 'DISPONIVEL'`;
+
+/**
+ * Comanda que recebeu pedido passa de "Disponível" para "Em Uso" (pedido do usuário, 31/12/2026).
+ * Depois do orçamento gravado e sem desfazê-lo: se o banco negar (o usuário do FastMobile ainda
+ * não tem UPDATE em D15_CONTAS), o pedido continua valendo e só registra o aviso.
+ * Devolve true se a comanda mudou de status.
+ */
+export async function marcarContaEmUso(comanda: number): Promise<boolean> {
+  try {
+    const pool = await obterPool();
+    const r = await pool.request()
+      .input("emUso", sql.VarChar(30), STATUS_CONTA_EM_USO)
+      .input("comanda", sql.Int, comanda)
+      .query(SQL_CONTA_EM_USO);
+    return (r.rowsAffected[0] ?? 0) > 0;
+  } catch (erro) {
+    console.error(`[orçamento] não foi possível marcar a comanda ${comanda} como "${STATUS_CONTA_EM_USO}":`, explicarErro(erro));
+    return false;
+  }
+}
+
 /** Grava o pedido como um orçamento novo, tudo ou nada. Devolve o D46_CODIGO. */
 export async function gravarOrcamento(p: PedidoFast, v: ValoresOrcamento): Promise<number> {
   if (p.itens.length === 0) throw new ErroOrcamento("O pedido não tem itens.");

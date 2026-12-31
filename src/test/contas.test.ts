@@ -58,12 +58,16 @@ vi.mock("@/server/produtos.server", async (original) => ({
   }),
 }));
 
-const orcamentos = vi.hoisted(() => ({ gravados: [] as unknown[], proximo: 1 }));
+const orcamentos = vi.hoisted(() => ({ gravados: [] as unknown[], proximo: 1, emUso: [] as number[] }));
 vi.mock("@/server/orcamento.server", async (original) => ({
   ...(await original<typeof import("@/server/orcamento.server")>()),
   gravarOrcamento: async (p: unknown, v: unknown) => {
     orcamentos.gravados.push({ p, v });
     return orcamentos.proximo++;
+  },
+  marcarContaEmUso: async (comanda: number) => {
+    orcamentos.emUso.push(comanda);
+    return true;
   },
 }));
 
@@ -137,6 +141,7 @@ describe("mapa no modo FAST", () => {
       v: { d66Codigo: 1, cotacaoMoeda: 1, composicao: "", lote: "", nroSerie: "", valorCusto: 0, percComissao: 0 },
     });
     expect(s.tickets.at(-1)).toMatchObject({ tableId: 10, orcamento: 1 });
+    expect(orcamentos.emUso).toEqual([10]);
 
     // Reenvio do mesmo pedido (Wi-Fi instável): não grava outro orçamento.
     await enviarPedido("orc-1", 10, "MARCOS RUBIO", [item], { codigo: 7, usuario: "MARCOS RUBIO" });

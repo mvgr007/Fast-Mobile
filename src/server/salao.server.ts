@@ -6,8 +6,8 @@ import { products } from "@/lib/mock";
 import type { Chamado, LancamentoServico, LineItem, MotivoChamado, Salao, Table, TableStatus, Ticket } from "@/lib/salao-tipos";
 
 import { lerConfig, pastaDados, type ModoDados } from "./config.server";
-import { contasDasLinhas, lerContasFast } from "./contas.server";
-import { gravarOrcamento, VALORES_PROVISORIOS } from "./orcamento.server";
+import { contasDasLinhas, descartarContas, lerContasFast } from "./contas.server";
+import { gravarOrcamento, marcarContaEmUso, VALORES_PROVISORIOS } from "./orcamento.server";
 import { faltaDeEstoque, lerEstoqueFast, obterCardapio } from "./produtos.server";
 import { listarServicos } from "./servicos.server";
 
@@ -243,6 +243,8 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
     } finally {
       emGravacao.delete(pedidoId);
     }
+    // Comanda "Disponível" que recebeu pedido passa a "Em Uso" no FAST; o mapa relê na hora.
+    if (await marcarContaEmUso(tableId)) descartarContas();
   }
   return alterar((s) => {
     const m = mesaParaLancar(s, tableId);
