@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { BellRing, Clock, Lock, Plus, Receipt, RotateCcw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { contaTotal, type TableStatus } from "@/lib/store";
+import { contaTotal, type Table, type TableStatus } from "@/lib/store";
+import { STATUS_FAST } from "@/lib/salao-tipos";
 import { useAcoesSalao, useSalao } from "@/lib/salao";
 import { useQuery } from "@tanstack/react-query";
 import { obterStatusServidor } from "@/server/admin.functions";
@@ -35,17 +36,25 @@ function Mesas() {
   const termo = useTermo();
   const label: Record<TableStatus, string> = { livre: "Livre", ocupada: termo.ocupada, conta: "Pediu conta", bloqueada: "Indisponível" };
   const { data: status } = useQuery({ queryKey: ["status-servidor"], queryFn: () => obterStatusServidor() });
-  const [filter, setFilter] = useState<TableStatus | "todas">("todas");
-  const list = tables.filter((t) => filter === "todas" || t.status === filter);
-  const count = (s: TableStatus) => tables.filter((t) => t.status === s).length;
+  // Modo FAST: o mapa mostra e filtra pelo status da conta no FAST (D15_STATUS).
+  const modoFast = tables.some((t) => t.situacaoFast);
+  const rotulo = (t: Table) => t.situacaoFast ?? label[t.status];
+  const chave = (t: Table) => (modoFast ? (t.situacaoFast ?? label[t.status]) : t.status);
+  const [filter, setFilter] = useState<string>("todas");
+  const list = tables.filter((t) => filter === "todas" || chave(t) === filter);
+  const count = (f: string) => tables.filter((t) => chave(t) === f).length;
+  const ordem = (f: string) => { const i = (STATUS_FAST as readonly string[]).indexOf(f); return i < 0 ? STATUS_FAST.length : i; };
+  const filtros: { valor: string; texto: string }[] = modoFast
+    ? [...new Set(tables.map(chave))].sort((a, b) => ordem(a) - ordem(b)).map((f) => ({ valor: f, texto: f }))
+    : (["livre", "ocupada", "conta", ...(count("bloqueada") ? (["bloqueada"] as const) : [])] as const).map((f) => ({ valor: f, texto: label[f] }));
 
   return (
     <AppShell title={termo.Varios}>
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        {(["todas", "livre", "ocupada", "conta", ...(count("bloqueada") ? (["bloqueada"] as const) : [])] as const).map((f) => (
-          <button key={f} onClick={() => setFilter(f)}
-            className={`rounded-full px-4 py-2 text-sm ${filter === f ? "bg-foreground text-background" : "bg-secondary text-muted-foreground"}`}>
-            {f === "todas" ? `Todas (${tables.length})` : `${label[f]} (${count(f)})`}
+        {[{ valor: "todas", texto: "Todas" }, ...filtros].map((f) => (
+          <button key={f.valor} onClick={() => setFilter(f.valor)}
+            className={`rounded-full px-4 py-2 text-sm ${filter === f.valor ? "bg-foreground text-background" : "bg-secondary text-muted-foreground"}`}>
+            {f.texto} ({f.valor === "todas" ? tables.length : count(f.valor)})
           </button>
         ))}
         {status?.modo === "demo" && (
@@ -66,7 +75,7 @@ function Mesas() {
                 {chamando && <BellRing className="h-5 w-5 animate-pulse text-warning" aria-label={`${termo.Um} chamando`} />}
               </span>
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className={`h-2 w-2 rounded-full ${dot[t.status]}`} />{t.situacaoFast ?? label[t.status]}
+                <span className={`h-2 w-2 rounded-full ${dot[t.status]}`} />{rotulo(t)}
               </span>
             </div>
           );
@@ -103,6 +112,8 @@ function Mesas() {
                   {/* Aberta no caixa do FAST: o FastMobile não sabe a hora nem o garçom. */}
                   {t.openedAt ? `${minutesSince(t.openedAt)} min · ${t.waiter ?? ""}` : "Em uso no FAST"}
                 </div>
+                {/* No modo FAST o status mostrado é o do FAST; o pedido de conta aparece aqui. */}
+                {t.status === "conta" && t.situacaoFast && <div className="mt-1 text-xs font-semibold text-warning">Pediu conta</div>}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Link to="/pedido/$id" params={{ id: String(t.id) }}

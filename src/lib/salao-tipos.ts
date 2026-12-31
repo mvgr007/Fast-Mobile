@@ -11,9 +11,12 @@ export type Table = {
   waiter?: string | undefined;
   /** Modo FAST: a conta está "Em Uso" no FAST (pode ter sido aberta no caixa, sem garçom do app). */
   emUsoNoFast?: boolean | undefined;
-  /** Modo FAST, mesa "bloqueada": o D15_STATUS como o FAST escreve ("Reservado", "Aguardando Fechamento"...). */
+  /** Modo FAST: o D15_STATUS como o FAST escreve ("Disponível", "Em Uso", "Reservado"...). É o que o mapa mostra. */
   situacaoFast?: string | undefined;
 };
+/** Status de conta do FAST (D15_STATUS), na ordem em que o mapa lista os filtros. */
+export const STATUS_FAST = ["Disponível", "Em Uso", "Reservado", "Bloqueado", "Vinculado", "Aguardando Fechamento", "Inativo"] as const;
+
 export type LineItem = { uid: string; productId: string; name: string; qty: number; unit: number; addons: string[]; notes: string };
 export type Ticket = {
   id: string;

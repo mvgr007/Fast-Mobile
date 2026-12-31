@@ -126,7 +126,7 @@ async function sincronizarComFast(s: Persistido): Promise<void> {
   const mesas: Table[] = contas.map((c) => {
     const { situacaoFast: _anterior, ...local } = s.tables.find((t) => t.id === c.id) ?? ({ id: c.id } as Partial<Table>);
     const consumo = temConsumo(s, c.id);
-    if (c.lancavel && !c.emUso && !consumo) return { id: c.id, status: "livre" };
+    if (c.lancavel && !c.emUso && !consumo) return { id: c.id, status: "livre", situacaoFast: c.situacao };
     // Reservado, Bloqueado, Vinculado, Aguardando Fechamento, Inativo...: aparece, mas não aceita lançamentos.
     const status: TableStatus = !c.lancavel ? "bloqueada" : local.status === "conta" ? "conta" : "ocupada";
     // Aberta no caixa do FAST: hora e usuário vêm da abertura (D5); aberta pelo app, vale o que o app sabe.
@@ -134,7 +134,7 @@ async function sincronizarComFast(s: Persistido): Promise<void> {
     const waiter = local.waiter ?? c.abertaPor;
     return {
       ...local, id: c.id, status, emUsoNoFast: c.emUso,
-      ...(openedAt ? { openedAt } : {}), ...(waiter ? { waiter } : {}), ...(c.lancavel ? {} : { situacaoFast: c.situacao }),
+      ...(openedAt ? { openedAt } : {}), ...(waiter ? { waiter } : {}), situacaoFast: c.situacao,
     };
   });
   // Mesa que saiu do FAST mas ainda tem pedido aqui: não some até ser fechada.

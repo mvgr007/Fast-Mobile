@@ -88,7 +88,11 @@ describe("mapa no modo FAST", () => {
     linhasFast.atual = [conta(1, "Disponível"), conta(2, "Disponível"), conta(10, "Em Uso")];
     const { obterSalao } = await import("@/server/salao.server");
     const s = await obterSalao();
-    expect(s.tables).toEqual([{ id: 1, status: "livre" }, { id: 2, status: "livre" }, { id: 10, status: "ocupada", emUsoNoFast: true }]);
+    expect(s.tables).toEqual([
+      { id: 1, status: "livre", situacaoFast: "Disponível" },
+      { id: 2, status: "livre", situacaoFast: "Disponível" },
+      { id: 10, status: "ocupada", emUsoNoFast: true, situacaoFast: "Em Uso" },
+    ]);
     expect(s.tickets).toHaveLength(0);
   });
 
@@ -99,9 +103,9 @@ describe("mapa no modo FAST", () => {
     await expect(enviarPedido("pedido-fast-2", 99, "JOAQUIM", [{ productId: "1", name: "x", qty: 1, unit: 0, addons: [], notes: "" }])).rejects.toThrow(/99 não existe/);
 
     linhasFast.atual = [conta(1, "Disponível"), conta(2, "Disponível"), conta(10, "Disponível")];
-    expect((await obterSalao()).tables.find((t) => t.id === 10)).toEqual({ id: 10, status: "livre" });
+    expect((await obterSalao()).tables.find((t) => t.id === 10)).toEqual({ id: 10, status: "livre", situacaoFast: "Disponível" });
     await fecharMesa(2);
-    expect((await obterSalao()).tables.find((t) => t.id === 2)).toEqual({ id: 2, status: "livre" });
+    expect((await obterSalao()).tables.find((t) => t.id === 2)).toEqual({ id: 2, status: "livre", situacaoFast: "Disponível" });
 
     const arquivo = JSON.parse(await readFile(path.join(pasta, "salao-fast.json"), "utf8"));
     expect(arquivo.pedidosRecebidos).toContain("pedido-fast-1");
@@ -119,8 +123,7 @@ describe("mapa no modo FAST", () => {
     // Voltou a "Em Uso" no FAST: aceita de novo e deixa de mostrar o status antigo.
     linhasFast.atual = [conta(1, "Disponível"), conta(2, "Aguardando Fechamento"), conta(3, "Em Uso")];
     const depois = await enviarPedido("pedido-bloq-2", 3, "JOAQUIM", [{ productId: "1", name: "x", qty: 1, unit: 0, addons: [], notes: "" }]);
-    expect(depois.tables.find((t) => t.id === 3)).toMatchObject({ status: "ocupada", emUsoNoFast: true });
-    expect(depois.tables.find((t) => t.id === 3)).not.toHaveProperty("situacaoFast");
+    expect(depois.tables.find((t) => t.id === 3)).toMatchObject({ status: "ocupada", emUsoNoFast: true, situacaoFast: "Em Uso" });
   });
 
   it("com a gravação ligada, cada envio vira um orçamento no FAST com o garçom logado", async () => {
