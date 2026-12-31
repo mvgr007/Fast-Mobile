@@ -58,6 +58,15 @@ vi.mock("@/server/produtos.server", async (original) => ({
   }),
 }));
 
+const orcamentos = vi.hoisted(() => ({ gravados: [] as unknown[], proximo: 1 }));
+vi.mock("@/server/orcamento.server", async (original) => ({
+  ...(await original<typeof import("@/server/orcamento.server")>()),
+  gravarOrcamento: async (p: unknown, v: unknown) => {
+    orcamentos.gravados.push({ p, v });
+    return orcamentos.proximo++;
+  },
+}));
+
 let pasta: string;
 beforeAll(async () => {
   pasta = await mkdtemp(path.join(os.tmpdir(), "fastmobile-contas-"));
@@ -108,5 +117,30 @@ describe("mapa no modo FAST", () => {
     const depois = await enviarPedido("pedido-bloq-2", 3, "JOAQUIM", [{ productId: "1", name: "x", qty: 1, unit: 0, addons: [], notes: "" }]);
     expect(depois.tables.find((t) => t.id === 3)).toMatchObject({ status: "ocupada", emUsoNoFast: true });
     expect(depois.tables.find((t) => t.id === 3)).not.toHaveProperty("situacaoFast");
+  });
+
+  it("com a gravação ligada, cada envio vira um orçamento no FAST com o garçom logado", async () => {
+    const { atualizarConfig } = await import("@/server/config.server");
+    const { enviarPedido } = await import("@/server/salao.server");
+    linhasFast.atual = [conta(10, "Em Uso")];
+    const item = { productId: "1", name: "x", qty: 2, unit: 0, addons: [], notes: "gelada" };
+
+    await atualizarConfig((c) => ({ ...c, orcamento: { gravar: true, d66Codigo: null } }));
+    await expect(enviarPedido("orc-0", 10, "MARCOS RUBIO", [item], { codigo: 7, usuario: "MARCOS RUBIO" })).rejects.toThrow(/moeda \(D66\)/);
+
+    await atualizarConfig((c) => ({ ...c, orcamento: { gravar: true, d66Codigo: 1 } }));
+    await expect(enviarPedido("orc-kiosk", 10, "Autoatendimento", [item])).rejects.toThrow(/autoatendimento/);
+    const s = await enviarPedido("orc-1", 10, "MARCOS RUBIO", [item], { codigo: 7, usuario: "MARCOS RUBIO" });
+    expect(orcamentos.gravados).toHaveLength(1);
+    expect(orcamentos.gravados[0]).toMatchObject({
+      p: { comanda: 10, garcomCodigo: 7, garcomUsuario: "MARCOS RUBIO", itens: [{ produtoId: "1", qtd: 2, unitario: 1.13, obs: "gelada" }] },
+      v: { d66Codigo: 1, cotacaoMoeda: 1 },
+    });
+    expect(s.tickets.at(-1)).toMatchObject({ tableId: 10, orcamento: 1 });
+
+    // Reenvio do mesmo pedido (Wi-Fi instável): não grava outro orçamento.
+    await enviarPedido("orc-1", 10, "MARCOS RUBIO", [item], { codigo: 7, usuario: "MARCOS RUBIO" });
+    expect(orcamentos.gravados).toHaveLength(1);
+    await atualizarConfig((c) => ({ ...c, orcamento: { gravar: false, d66Codigo: 1 } }));
   });
 });

@@ -7,6 +7,7 @@ import type { Chamado, LancamentoServico, LineItem, MotivoChamado, Salao, Table,
 
 import { lerConfig, pastaDados, type ModoDados } from "./config.server";
 import { contasDasLinhas, lerContasFast } from "./contas.server";
+import { gravarOrcamento, VALORES_PROVISORIOS } from "./orcamento.server";
 import { faltaDeEstoque, lerEstoqueFast, obterCardapio } from "./produtos.server";
 import { listarServicos } from "./servicos.server";
 
@@ -186,11 +187,20 @@ export async function obterSalao(): Promise<Salao> {
 
 export type NovoItem = Omit<LineItem, "uid">;
 
+/** Garçom com sessão no modo FAST: o D1_CODIGO vai para o orçamento. Autoatendimento não tem. */
+export type GarcomFast = { codigo?: number | undefined; usuario: string };
+
+/** Pedidos sendo gravados no FAST agora: um reenvio que chega no meio não grava duas vezes. */
+const emGravacao = new Set<string>();
+
+/** Texto da observação do item no orçamento: adicionais e observação do garçom. */
+const obsDoItem = (i: NovoItem) => [i.addons.length ? `+ ${i.addons.join(", ")}` : "", i.notes.trim()].filter(Boolean).join(" · ");
+
 /**
  * Lança um pedido na mesa, separado em um ticket de produção por setor.
  * `pedidoId` vem do aparelho: se o mesmo pedido chegar de novo, é ignorado.
  */
-export async function enviarPedido(pedidoId: string, tableId: number, waiter: string, itens: NovoItem[]): Promise<Salao> {
+export async function enviarPedido(pedidoId: string, tableId: number, waiter: string, itens: NovoItem[], garcomFast?: GarcomFast): Promise<Salao> {
   if (itens.length === 0) throw new ErroSalao("O pedido não tem itens.");
   const s = await estadoAtual();
   if (s.pedidosRecebidos.includes(pedidoId)) return publico(s);
@@ -209,6 +219,31 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
     const falta = faltaDeEstoque(itens, produtos, await lerEstoqueFast());
     if (falta) throw new ErroSalao(falta);
   }
+  // Gravação no Orçamento do FAST (quando ligada): só depois de gravado o pedido conta como recebido.
+  const { modo, orcamento: cfgOrcamento } = await lerConfig();
+  let orcamento: number | undefined;
+  if (modo === "fast" && cfgOrcamento.gravar) {
+    if (cfgOrcamento.d66Codigo === null) throw new ErroSalao("A gravação no FAST está ligada sem o código da moeda (D66). Avise o responsável pelo sistema.");
+    if (!garcomFast?.codigo) throw new ErroSalao("Pedido do autoatendimento ainda não pode ser enviado ao FAST. Chame o garçom.");
+    if (emGravacao.has(pedidoId)) throw new ErroSalao("Este pedido ainda está sendo enviado ao FAST. Aguarde um instante.");
+    emGravacao.add(pedidoId);
+    try {
+      orcamento = await gravarOrcamento(
+        {
+          comanda: tableId,
+          garcomCodigo: garcomFast.codigo,
+          garcomUsuario: garcomFast.usuario,
+          quando: new Date(),
+          itens: conferidos.map(({ item }) => ({ produtoId: item.productId, qtd: item.qty, unitario: item.unit, obs: obsDoItem(item) })),
+        },
+        { ...VALORES_PROVISORIOS, d66Codigo: cfgOrcamento.d66Codigo },
+      );
+    } catch (erro) {
+      throw new ErroSalao(erro instanceof Error ? erro.message : String(erro));
+    } finally {
+      emGravacao.delete(pedidoId);
+    }
+  }
   return alterar((s) => {
     const m = mesaParaLancar(s, tableId);
     const porSetor = new Map<Ticket["sector"], LineItem[]>();
@@ -217,7 +252,7 @@ export async function enviarPedido(pedidoId: string, tableId: number, waiter: st
     }
     const agora = Date.now();
     for (const [sector, items] of porSetor) {
-      s.tickets.push({ id: uid(), tableId, sector, items, status: "novo", createdAt: agora, waiter });
+      s.tickets.push({ id: uid(), tableId, sector, items, status: "novo", createdAt: agora, waiter, ...(orcamento ? { orcamento } : {}) });
     }
     m.status = "ocupada";
     m.openedAt ??= agora;

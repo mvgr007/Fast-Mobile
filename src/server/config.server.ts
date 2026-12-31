@@ -33,7 +33,16 @@ export type ConfigServidor = {
   segredoSessao: string;
   /** "Mesa", "Comanda"...: como a loja chama o atendimento. */
   nomeAtendimento: NomeAtendimento;
+  /**
+   * Gravação dos pedidos no Orçamento do FAST (D46/D47). Desligada até a Insertsoft confirmar
+   * os campos que faltam; `d66Codigo` (moeda do lançamento) é obrigatório para ligar.
+   */
+  orcamento: ConfigOrcamento;
 };
+
+export type ConfigOrcamento = { gravar: boolean; d66Codigo: number | null };
+
+const ORCAMENTO_PADRAO: ConfigOrcamento = { gravar: false, d66Codigo: null };
 
 export const SENHA_ADMIN_PADRAO = "0000";
 
@@ -77,6 +86,7 @@ function configInicial(): ConfigServidor {
     adminSenhaHash: gerarHashSenha(SENHA_ADMIN_PADRAO),
     segredoSessao: randomBytes(32).toString("hex"),
     nomeAtendimento: { ...NOME_PADRAO },
+    orcamento: { ...ORCAMENTO_PADRAO },
   };
 }
 
@@ -93,6 +103,7 @@ export async function lerConfig(): Promise<ConfigServidor> {
       versao: 1,
       conexao: { ...CONEXAO_PADRAO, ...bruto.conexao },
       nomeAtendimento: { ...NOME_PADRAO, ...bruto.nomeAtendimento },
+      orcamento: { ...ORCAMENTO_PADRAO, ...bruto.orcamento },
       // Campo apagado ou deixado vazio volta ao padrão (senha 0000 / novo segredo).
       adminSenhaHash: bruto.adminSenhaHash || base.adminSenhaHash,
       segredoSessao: bruto.segredoSessao || base.segredoSessao,

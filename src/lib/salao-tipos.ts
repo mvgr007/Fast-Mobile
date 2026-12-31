@@ -26,6 +26,8 @@ export type Ticket = {
   waiter: string;
   deliveredAt?: number | undefined;
   deliveredBy?: string | undefined;
+  /** Modo FAST com gravação ligada: número do orçamento (D46_CODIGO) em que o pedido entrou. */
+  orcamento?: number | undefined;
 };
 
 /** Pedido de atenção feito pelo tablet da mesa: chamar o garçom ou pedir a conta. */

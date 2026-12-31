@@ -47,8 +47,9 @@ export const lancarPedido = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const waiter = data.origem === "autoatendimento" ? "Autoatendimento" : (await exigirGarcom()).nome;
-    return enviarPedido(data.pedidoId, data.tableId, waiter, data.itens);
+    if (data.origem === "autoatendimento") return enviarPedido(data.pedidoId, data.tableId, "Autoatendimento", data.itens);
+    const g = await exigirGarcom();
+    return enviarPedido(data.pedidoId, data.tableId, g.nome, data.itens, { codigo: g.codigo, usuario: g.usuario });
   });
 
 /** Cadastro de serviços (couvert etc.) para o garçom escolher. */
