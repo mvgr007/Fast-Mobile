@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { linhasD47, usuarioFast } from "@/server/orcamento.server";
+import { D79_ORCAMENTO, linhasD47, usuarioFast } from "@/server/orcamento.server";
 
 describe("linhas do orçamento (D47)", () => {
   it("valor de venda = unitário × quantidade, em centavos", () => {
@@ -21,6 +21,10 @@ describe("linhas do orçamento (D47)", () => {
 
   it("observação de uma linha só vai sem o \"1x\"", () => {
     expect(linhasD47([{ produtoId: "1", qtd: 2, unitario: 1, obs: "gelada" }])[0]!.obs).toBe("gelada");
+  });
+
+  it("rastreabilidade do orçamento é sempre 1 (ABERTO)", () => {
+    expect(D79_ORCAMENTO).toBe(1);
   });
 
   it("usuário do FAST cabe em 20 caracteres", () => {

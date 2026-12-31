@@ -13,7 +13,8 @@ import { explicarErro, obterPool } from "./fast-db.server";
  * - D46_USUARIO / D47_USUARIO = nome fantasia do garçom logado;
  * - D2_CODIGO = 0 (vendedor) por enquanto;
  * - D47_VALOR_UNITARIO = preço da ViewProdutos; D47_VALOR_VENDA = unitário × quantidade;
- * - D47_ID é automático (IDENTITY).
+ * - D47_ID é automático (IDENTITY);
+ * - D79_CODIGO = 1 (ABERTO em D79_STATUS).
  * - D66_CODIGO (moeda) = 1, até a Insertsoft dizer outro (configuração `orcamento.d66Codigo`);
  * - composição, lote, nº de série, custo, comissão e cotação vão em branco: o FAST preenche ao
  *   passar o orçamento para Contas. Os campos numéricos não aceitam nulo, então vão com 0.
@@ -22,8 +23,8 @@ import { explicarErro, obterPool } from "./fast-db.server";
 export class ErroOrcamento extends Error {}
 
 export const STATUS_ORCAMENTO = "DISPONÍVEL";
-/** Rastreabilidade COMANDA em D79_STATUS: faz o FAST mandar o orçamento para Contas. */
-export const D79_COMANDA = -12;
+/** Rastreabilidade do orçamento em D79_STATUS: 1 = ABERTO (definido pelo usuário em 31/12/2026). */
+export const D79_ORCAMENTO = 1;
 export const VENDEDOR_PADRAO = 0;
 
 /** Campos que o FAST completa ao levar o orçamento para Contas. D66 (moeda) vem da configuração. */
@@ -120,7 +121,7 @@ export async function gravarOrcamento(p: PedidoFast, v: ValoresOrcamento): Promi
       .input("status", sql.VarChar(20), STATUS_ORCAMENTO)
       .input("usuario", sql.VarChar(20), usuario)
       .input("comanda", sql.BigInt, p.comanda)
-      .input("d79", sql.Int, D79_COMANDA)
+      .input("d79", sql.Int, D79_ORCAMENTO)
       .query(SQL_D46);
     for (const l of linhasD47(p.itens)) {
       await new sql.Request(t)
