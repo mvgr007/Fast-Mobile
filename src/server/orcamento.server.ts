@@ -9,20 +9,22 @@ import { explicarErro, obterPool } from "./fast-db.server";
  *
  * Regras da Insertsoft (30/12/2026):
  * - D46_CODIGO = CONTADORES 'D46_CODIGO' + 1, na mesma transação;
- * - D46_STATUS sempre "DISPONÍVEL";
+ * - D46_STATUS "Aberta", como o próprio FAST grava (com "DISPONÍVEL" o orçamento não aparecia no FAST);
  * - D46_USUARIO / D47_USUARIO = nome fantasia do garçom logado;
  * - D2_CODIGO = 0 (vendedor) por enquanto;
  * - D47_VALOR_UNITARIO = preço da ViewProdutos; D47_VALOR_VENDA = unitário × quantidade;
  * - D47_ID é automático (IDENTITY);
  * - D79_CODIGO = 1 (ABERTO em D79_STATUS).
  * - D66_CODIGO (moeda) = 1, até a Insertsoft dizer outro (configuração `orcamento.d66Codigo`);
- * - composição, lote, nº de série, custo, comissão e cotação vão em branco: o FAST preenche ao
- *   passar o orçamento para Contas. Os campos numéricos não aceitam nulo, então vão com 0.
+ * - composição, lote e nº de série em branco; o FAST completa ao passar o orçamento para Contas;
+ * - cotação 1 e custo do produto: com 0 o FAST dá "divisão por zero" ao abrir o orçamento.
+ *   O custo vem da ViewProdutos quando a Insertsoft acrescentar a coluna (ver COLUNAS_CUSTO);
+ * - prazo de garantia e percentuais (desconto, acréscimo, crédito) com 0, como o FAST grava.
  */
 
 export class ErroOrcamento extends Error {}
 
-export const STATUS_ORCAMENTO = "DISPONÍVEL";
+export const STATUS_ORCAMENTO = "Aberta";
 /** Rastreabilidade do orçamento em D79_STATUS: 1 = ABERTO (definido pelo usuário em 31/12/2026). */
 export const D79_ORCAMENTO = 1;
 export const VENDEDOR_PADRAO = 0;
@@ -39,7 +41,7 @@ export type ValoresOrcamento = {
 };
 
 export const VALORES_PROVISORIOS: Omit<ValoresOrcamento, "d66Codigo"> = {
-  cotacaoMoeda: 0,
+  cotacaoMoeda: 1,
   composicao: "",
   lote: "",
   nroSerie: "",
@@ -48,6 +50,22 @@ export const VALORES_PROVISORIOS: Omit<ValoresOrcamento, "d66Codigo"> = {
 };
 
 export type ItemPedidoFast = { produtoId: string; qtd: number; unitario: number; obs?: string | undefined };
+
+/** Nomes possíveis das colunas de custo e comissão na ViewProdutos (a primeira que existir vale). */
+export const COLUNAS_CUSTO = ["D9_VALOR_CUSTO", "ValorCusto", "VALOR_CUSTO", "Custo"] as const;
+export const COLUNAS_COMISSAO = ["D9_PERC_COMIS", "PercComis", "PERC_COMIS", "Comissao"] as const;
+
+/** Escolhe, entre as colunas da view, a primeira da lista de candidatas (sem diferenciar maiúsculas). */
+export function escolherColuna(colunas: string[], candidatas: readonly string[]): string | null {
+  const porNome = new Map(colunas.map((c) => [c.toUpperCase(), c]));
+  for (const c of candidatas) {
+    const achada = porNome.get(c.toUpperCase());
+    if (achada) return achada;
+  }
+  return null;
+}
+
+type CustoProduto = { custo: number; comissao: number };
 export type PedidoFast = { comanda: number; garcomCodigo: number; garcomUsuario: string; itens: ItemPedidoFast[]; quando: Date };
 
 export type LinhaD47 = { produtoId: string; qtd: number; unitario: number; venda: number; obs: string | null; nroItem: number };
@@ -97,9 +115,24 @@ const SQL_D46 = `
 const SQL_D47 = `
   INSERT INTO D47_LANCTO_ORCAMENTO (D46_CODIGO, D9_CODIGO, D2_CODIGO, D47_COMPOSICAO_PRODUTO, D47_QTDE, D47_VALOR_UNITARIO,
     D47_VALOR_VENDA, D47_DT_LANCTO, D47_VALOR_CUSTO, D47_PERC_COMIS, D47_USUARIO, D47_NRO_SERIE, D47_OBS,
-    D47_COTACAO_MOEDA, D47_LOTE, D66_CODIGO, D47_NRO_ITEM)
+    D47_COTACAO_MOEDA, D47_LOTE, D66_CODIGO, D47_NRO_ITEM, D47_PRAZO_GARANTIA, D47_PERC_DESCONTO, D47_PERC_ACRESCIMO, D47_PERC_CREDITO)
   VALUES (@codigo, @produto, @d2, @composicao, @qtd, @unitario, @venda, @quando, @custo, @comis, @usuario, @serie, @obs,
-    @cotacao, @lote, @d66, @item)`;
+    @cotacao, @lote, @d66, @item, 0, 0, 0, 0)`;
+
+/** Custo e comissão de cada produto, da ViewProdutos, se a view tiver essas colunas. */
+async function lerCustos(req: () => sql.Request, codigos: string[]): Promise<Map<string, CustoProduto>> {
+  const colunas = (await req().query<{ COLUMN_NAME: string }>("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'ViewProdutos'")).recordset.map((c) => c.COLUMN_NAME);
+  const custo = escolherColuna(colunas, COLUNAS_CUSTO);
+  const comissao = escolherColuna(colunas, COLUNAS_COMISSAO);
+  if (!custo && !comissao) return new Map();
+  // Nomes de coluna vêm da lista fixa acima (conferidos no INFORMATION_SCHEMA); códigos vão como parâmetros.
+  const r = req();
+  codigos.forEach((c, i) => r.input(`p${i}`, sql.VarChar(16), c));
+  const sqlCustos = `SELECT D9_CODIGO, ${custo ? `[${custo}]` : "0"} AS custo, ${comissao ? `[${comissao}]` : "0"} AS comissao
+    FROM ViewProdutos WHERE D9_CODIGO IN (${codigos.map((_, i) => `@p${i}`).join(", ")})`;
+  const linhas = (await r.query<{ D9_CODIGO: string; custo: number | null; comissao: number | null }>(sqlCustos)).recordset;
+  return new Map(linhas.map((l) => [l.D9_CODIGO.trim(), { custo: l.custo ?? 0, comissao: l.comissao ?? 0 }]));
+}
 
 /** Grava o pedido como um orçamento novo, tudo ou nada. Devolve o D46_CODIGO. */
 export async function gravarOrcamento(p: PedidoFast, v: ValoresOrcamento): Promise<number> {
@@ -114,6 +147,8 @@ export async function gravarOrcamento(p: PedidoFast, v: ValoresOrcamento): Promi
     if (!contador) throw new ErroOrcamento("O contador D46_CODIGO não existe na tabela CONTADORES do FAST.");
     const codigo = contador.ID_VALOR;
     const usuario = usuarioFast(p.garcomUsuario);
+    const linhas = linhasD47(p.itens);
+    const custos = await lerCustos(() => new sql.Request(t), linhas.map((l) => l.produtoId));
     await new sql.Request(t)
       .input("codigo", sql.Int, codigo)
       .input("d1", sql.Int, p.garcomCodigo)
@@ -123,7 +158,8 @@ export async function gravarOrcamento(p: PedidoFast, v: ValoresOrcamento): Promi
       .input("comanda", sql.BigInt, p.comanda)
       .input("d79", sql.Int, D79_ORCAMENTO)
       .query(SQL_D46);
-    for (const l of linhasD47(p.itens)) {
+    for (const l of linhas) {
+      const c = custos.get(l.produtoId);
       await new sql.Request(t)
         .input("codigo", sql.Int, codigo)
         .input("produto", sql.VarChar(16), l.produtoId)
@@ -133,8 +169,8 @@ export async function gravarOrcamento(p: PedidoFast, v: ValoresOrcamento): Promi
         .input("unitario", sql.Float, l.unitario)
         .input("venda", sql.Float, l.venda)
         .input("quando", sql.DateTime, p.quando)
-        .input("custo", sql.Float, v.valorCusto)
-        .input("comis", sql.Float, v.percComissao)
+        .input("custo", sql.Float, c?.custo ?? v.valorCusto)
+        .input("comis", sql.Float, c?.comissao ?? v.percComissao)
         .input("usuario", sql.VarChar(20), usuario)
         .input("serie", sql.VarChar(30), v.nroSerie)
         .input("obs", sql.VarChar(2000), l.obs)

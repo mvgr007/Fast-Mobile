@@ -134,7 +134,7 @@ describe("mapa no modo FAST", () => {
     expect(orcamentos.gravados).toHaveLength(1);
     expect(orcamentos.gravados[0]).toMatchObject({
       p: { comanda: 10, garcomCodigo: 7, garcomUsuario: "MARCOS RUBIO", itens: [{ produtoId: "1", qtd: 2, unitario: 1.13, obs: "gelada" }] },
-      v: { d66Codigo: 1, cotacaoMoeda: 0, composicao: "", lote: "", nroSerie: "", valorCusto: 0, percComissao: 0 },
+      v: { d66Codigo: 1, cotacaoMoeda: 1, composicao: "", lote: "", nroSerie: "", valorCusto: 0, percComissao: 0 },
     });
     expect(s.tickets.at(-1)).toMatchObject({ tableId: 10, orcamento: 1 });
 

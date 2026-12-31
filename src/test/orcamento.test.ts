@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { D79_ORCAMENTO, linhasD47, usuarioFast } from "@/server/orcamento.server";
+import { COLUNAS_CUSTO, D79_ORCAMENTO, escolherColuna, linhasD47, STATUS_ORCAMENTO, usuarioFast } from "@/server/orcamento.server";
 
 describe("linhas do orçamento (D47)", () => {
   it("valor de venda = unitário × quantidade, em centavos", () => {
@@ -25,6 +25,15 @@ describe("linhas do orçamento (D47)", () => {
 
   it("rastreabilidade do orçamento é sempre 1 (ABERTO)", () => {
     expect(D79_ORCAMENTO).toBe(1);
+  });
+
+  it("status \"Aberta\", como o FAST grava", () => {
+    expect(STATUS_ORCAMENTO).toBe("Aberta");
+  });
+
+  it("usa a coluna de custo da ViewProdutos quando existir", () => {
+    expect(escolherColuna(["D9_CODIGO", "ValorVenda"], COLUNAS_CUSTO)).toBeNull();
+    expect(escolherColuna(["D9_CODIGO", "d9_valor_custo"], COLUNAS_CUSTO)).toBe("d9_valor_custo");
   });
 
   it("usuário do FAST cabe em 20 caracteres", () => {
