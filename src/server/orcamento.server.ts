@@ -14,8 +14,9 @@ import { explicarErro, obterPool } from "./fast-db.server";
  * - D2_CODIGO = 0 (vendedor) por enquanto;
  * - D47_VALOR_UNITARIO = preço da ViewProdutos; D47_VALOR_VENDA = unitário × quantidade;
  * - D47_ID é automático (IDENTITY).
- * Ainda sem resposta (valores provisórios em `ValoresOrcamento`): composição, lote, nº de série,
- * custo, comissão, moeda (D66) e cotação; e se D79 = -12 (COMANDA) pode ser usado estando inativo.
+ * - D66_CODIGO (moeda) = 1, até a Insertsoft dizer outro (configuração `orcamento.d66Codigo`);
+ * - composição, lote, nº de série, custo, comissão e cotação vão em branco: o FAST preenche ao
+ *   passar o orçamento para Contas. Os campos numéricos não aceitam nulo, então vão com 0.
  */
 
 export class ErroOrcamento extends Error {}
@@ -25,7 +26,7 @@ export const STATUS_ORCAMENTO = "DISPONÍVEL";
 export const D79_COMANDA = -12;
 export const VENDEDOR_PADRAO = 0;
 
-/** Valores que a Insertsoft ainda vai confirmar. D66 (moeda) não tem padrão seguro: vem da configuração. */
+/** Campos que o FAST completa ao levar o orçamento para Contas. D66 (moeda) vem da configuração. */
 export type ValoresOrcamento = {
   d66Codigo: number;
   cotacaoMoeda: number;
@@ -37,7 +38,7 @@ export type ValoresOrcamento = {
 };
 
 export const VALORES_PROVISORIOS: Omit<ValoresOrcamento, "d66Codigo"> = {
-  cotacaoMoeda: 1,
+  cotacaoMoeda: 0,
   composicao: "",
   lote: "",
   nroSerie: "",
@@ -70,12 +71,17 @@ export function linhasD47(itens: ItemPedidoFast[]): LinhaD47[] {
     }
     porProduto.set(i.produtoId, { produtoId: i.produtoId, qtd: i.qtd, unitario: i.unitario, venda: 0, obs: null, nroItem: porProduto.size + 1, obsLista: obs ? [`${i.qtd}x ${obs}`] : [] });
   }
-  return [...porProduto.values()].map(({ obsLista, ...l }) => ({
-    ...l,
-    // Centavos: evita 3 × 1,13 = 3,3899999...
-    venda: Math.round(l.unitario * l.qtd * 100) / 100,
-    obs: obsLista.length ? obsLista.join("; ").slice(0, 2000) : null,
-  }));
+  return [...porProduto.values()].map(({ obsLista, ...l }) => {
+    // Uma linha só do produto: a observação vai como o garçom escreveu, sem "1x".
+    const unica = obsLista.length === 1 && obsLista[0]!.startsWith(`${l.qtd}x `);
+    const obs = unica ? obsLista[0]!.slice(`${l.qtd}x `.length) : obsLista.join("; ");
+    return {
+      ...l,
+      // Centavos: evita 3 × 1,13 = 3,3899999...
+      venda: Math.round(l.unitario * l.qtd * 100) / 100,
+      obs: obs ? obs.slice(0, 2000) : null,
+    };
+  });
 }
 
 const SQL_CONTADOR = `

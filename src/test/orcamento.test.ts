@@ -19,6 +19,10 @@ describe("linhas do orçamento (D47)", () => {
     ]);
   });
 
+  it("observação de uma linha só vai sem o \"1x\"", () => {
+    expect(linhasD47([{ produtoId: "1", qtd: 2, unitario: 1, obs: "gelada" }])[0]!.obs).toBe("gelada");
+  });
+
   it("usuário do FAST cabe em 20 caracteres", () => {
     expect(usuarioFast("  MARCOS RUBIO  ")).toBe("MARCOS RUBIO");
     expect(usuarioFast("NOME FANTASIA MUITO COMPRIDO")).toHaveLength(20);
