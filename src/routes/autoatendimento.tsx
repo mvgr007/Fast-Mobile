@@ -1,11 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Bell, Receipt, ShoppingCart, Minus, Plus, Settings, X, LogOut, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Bell, ChevronLeft, ChevronRight, FolderOpen, Receipt, ShoppingCart, Minus, Plus, Settings, X, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { brl, type Product } from "@/lib/mock";
 import { useStore, contaItens, contaTotal, lineTotal } from "@/lib/store";
 import { novoPedidoId, useAcoesSalao, useCardapio, useSalao } from "@/lib/salao";
 import { useTermo } from "@/lib/use-termo";
+import { nivelDoCardapio, nomeDoGrupo } from "@/lib/grupos";
 import { entrarTelaCheia } from "@/lib/tela-cheia";
 import { registrarErro } from "@/lib/logger";
 import { conferirSenhaAdmin } from "@/server/admin.functions";
@@ -33,10 +34,10 @@ function Kiosk() {
   const { enviarPedido, enviando, chamarGarcom, chamando } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
-  const { produtos, categorias, carregando: carregandoCardapio, erro: erroCardapio } = useCardapio();
-  // Sem escolha (ou categoria que saiu do cardápio): abre na primeira.
-  const [catEscolhida, setCat] = useState<string | null>(null);
-  const cat = catEscolhida && categorias.includes(catEscolhida) ? catEscolhida : categorias[0];
+  const { produtos, carregando: carregandoCardapio, erro: erroCardapio } = useCardapio();
+  // Grupo de produtos do FAST, um nível por vez, como na tela do garçom: [] = nível mais alto.
+  const [caminho, setCaminho] = useState<string[]>([]);
+  const nivel = useMemo(() => nivelDoCardapio(produtos, caminho), [produtos, caminho]);
   const [panel, setPanel] = useState<null | "cart" | "bill">(null);
   const [exitOpen, setExitOpen] = useState(false);
   const [exitPin, setExitPin] = useState("");
@@ -74,6 +75,7 @@ function Kiosk() {
     pedidoId.current = novoPedidoId();
     clearCart(table);
     setPanel(null);
+    setCaminho([]);
     toast.success("Pedido enviado! Em breve o garçom trará até você.");
   };
 
@@ -136,17 +138,43 @@ function Kiosk() {
             <button onClick={() => { setExitPin(""); setExitOpen(true); }} className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-3 font-semibold text-muted-foreground" aria-label="Sair"><LogOut className="h-5 w-5" /><span className="hidden sm:inline">Sair</span></button>
           </div>
         </div>
-        <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-3">
-          {categorias.map((c) => (
-            <button key={c} onClick={() => setCat(c)} className={`shrink-0 rounded-full px-5 py-2 font-semibold ${cat === c ? "bg-primary text-primary-foreground" : "bg-secondary"}`}>{c}</button>
-          ))}
-        </div>
+        {nivel.caminho.length > 0 && (
+          <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 pb-3" aria-label="Grupos do cardápio">
+            <button onClick={() => setCaminho(nivel.caminho.slice(0, -1))} className="flex items-center gap-1 rounded-xl bg-secondary px-4 py-2 font-semibold">
+              <ChevronLeft className="h-5 w-5" /> Voltar
+            </button>
+            <button onClick={() => setCaminho([])} className="rounded-lg px-2 py-2 font-medium text-primary">Cardápio</button>
+            {nivel.caminho.map((g, i) => (
+              <span key={`${i}-${g}`} className="flex items-center gap-1">
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                {i === nivel.caminho.length - 1
+                  ? <span className="px-2 py-2 font-semibold">{nomeDoGrupo(g)}</span>
+                  : <button onClick={() => setCaminho(nivel.caminho.slice(0, i + 1))} className="rounded-lg px-2 py-2 font-medium text-primary">{nomeDoGrupo(g)}</button>}
+              </span>
+            ))}
+          </nav>
+        )}
       </header>
 
       <main className="mx-auto grid max-w-6xl gap-4 px-4 py-5 sm:grid-cols-2 lg:grid-cols-3">
         {carregandoCardapio && <p className="text-lg text-muted-foreground">Carregando cardápio…</p>}
         {erroCardapio && <p className="text-lg text-destructive sm:col-span-2 lg:col-span-3">Cardápio indisponível no momento. Chame o garçom.</p>}
-        {produtos.filter((p) => p.category === cat).map((p) => (
+        {nivel.subgrupos.map((g) => (
+          <button key={g.nome} onClick={() => setCaminho([...nivel.caminho, g.nome])}
+            className="overflow-hidden rounded-2xl border border-border bg-card text-left transition active:scale-[0.98]">
+            {g.foto
+              ? <img src={g.foto} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+              : <div className="flex aspect-[4/3] items-center justify-center bg-secondary"><FolderOpen className="h-14 w-14 text-primary" /></div>}
+            <div className="flex items-center justify-between gap-2 p-4">
+              <span>
+                <span className="block font-display text-xl font-bold">{nomeDoGrupo(g.nome)}</span>
+                <span className="text-sm text-muted-foreground">{g.qtd} {g.qtd === 1 ? "opção" : "opções"}</span>
+              </span>
+              <ChevronRight className="h-7 w-7 shrink-0 text-primary" />
+            </div>
+          </button>
+        ))}
+        {nivel.produtos.map((p) => (
           <button key={p.id} onClick={() => { setPick(p); setPickQty(1); setStep("confirm"); }} disabled={p.estoque !== undefined && p.estoque <= 0}
             className="overflow-hidden rounded-2xl border border-border bg-card text-left transition active:scale-[0.98] disabled:opacity-50">
             {p.imageUrl ? <img src={p.imageUrl} alt={p.name} loading="lazy" className="aspect-[4/3] w-full object-cover" /> : <div className="flex aspect-[4/3] items-center justify-center bg-secondary font-display text-2xl text-muted-foreground">{p.category}</div>}

@@ -32,6 +32,11 @@ describe("navegação pelo grupo de produtos", () => {
     expect(cervejas.produtos.map((x) => x.id)).toEqual(["skol", "brahma"]);
   });
 
+  it("o grupo leva a primeira foto dos seus produtos", () => {
+    const comFoto = [p("a", ["BEBIDAS", "CERVEJAS"]), { ...p("b", ["BEBIDAS", "CERVEJAS"]), imageUrl: "/figura/b" }];
+    expect(nivelDoCardapio(comFoto, [])).toMatchObject({ subgrupos: [{ nome: "BEBIDAS", qtd: 2, foto: "/figura/b" }] });
+  });
+
   it("grupo que saiu do cardápio volta ao último nível que existe", () => {
     expect(nivelDoCardapio(cardapio, ["BEBIDAS", "VINHOS"]).caminho).toEqual(["BEBIDAS"]);
   });

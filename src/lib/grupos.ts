@@ -8,7 +8,8 @@ import type { Product } from "./mock";
 /** Níveis do produto, do mais alto ao mais baixo. Demonstração (sem grupos): só a categoria. */
 export const gruposDo = (p: Product) => (p.grupos?.length ? p.grupos : [p.category]);
 
-export type Subgrupo = { nome: string; qtd: number };
+/** `foto`: a primeira foto entre os produtos do grupo (usada no autoatendimento). */
+export type Subgrupo = { nome: string; qtd: number; foto?: string };
 export type NivelCardapio = { caminho: string[]; subgrupos: Subgrupo[]; produtos: Product[] };
 
 const comeca = (grupos: string[], caminho: string[]) => caminho.every((g, i) => grupos[i] === g);
@@ -22,15 +23,23 @@ export function nivelDoCardapio(produtos: Product[], caminho: string[]): NivelCa
   let atual = caminho;
   while (atual.length > 0 && !produtos.some((p) => comeca(gruposDo(p), atual))) atual = atual.slice(0, -1);
   const qtd = new Map<string, number>();
+  const fotos = new Map<string, string>();
   const aqui: Product[] = [];
   for (const p of produtos) {
     const g = gruposDo(p);
     if (!comeca(g, atual)) continue;
     const proximo = g[atual.length];
     if (proximo === undefined) aqui.push(p);
-    else qtd.set(proximo, (qtd.get(proximo) ?? 0) + 1);
+    else {
+      qtd.set(proximo, (qtd.get(proximo) ?? 0) + 1);
+      if (p.imageUrl && !fotos.has(proximo)) fotos.set(proximo, p.imageUrl);
+    }
   }
-  return { caminho: atual, subgrupos: [...qtd].map(([nome, n]) => ({ nome, qtd: n })), produtos: aqui };
+  const subgrupos = [...qtd].map(([nome, n]) => {
+    const foto = fotos.get(nome);
+    return foto ? { nome, qtd: n, foto } : { nome, qtd: n };
+  });
+  return { caminho: atual, subgrupos, produtos: aqui };
 }
 
 /** Grupo em maiúsculas do FAST ("NÃO ALCOÓLICAS") exibido como "Não Alcoólicas". */
