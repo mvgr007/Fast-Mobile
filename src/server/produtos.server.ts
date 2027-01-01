@@ -20,6 +20,9 @@ export type LinhaViewProdutos = {
   /** "S": o FAST controla o estoque e não vende sem quantidade. Outro valor (N, nulo): vende mesmo zerado. */
   D9_CONTROLAR_ESTOQUE?: string | null;
   ValorVenda: number | null;
+  /** Grupo de produtos do FAST em 4 níveis: MasterGrupo (mais alto), MasterSubGrupo, Grupo, SubGrupo (mais baixo). */
+  MasterGrupo?: string | null;
+  MasterSubGrupo?: string | null;
   SubGrupo: string;
   Grupo: string;
   CaminhoImpressao: string;
@@ -27,7 +30,7 @@ export type LinhaViewProdutos = {
 
 // Só leitura, só as colunas usadas.
 const SQL_PRODUTOS = `
-  SELECT D9_CODIGO, D9_DESCRICAO, Qtde, D9_CONTROLAR_ESTOQUE, ValorVenda, SubGrupo, Grupo, CaminhoImpressao
+  SELECT D9_CODIGO, D9_DESCRICAO, Qtde, D9_CONTROLAR_ESTOQUE, ValorVenda, MasterGrupo, MasterSubGrupo, Grupo, SubGrupo, CaminhoImpressao
     FROM ViewProdutos
    ORDER BY SubGrupo, D9_DESCRICAO`;
 
@@ -36,22 +39,34 @@ const SQL_ESTOQUE = `SELECT D9_CODIGO, Qtde FROM ViewProdutos WHERE D9_CONTROLAR
 
 export const controlaEstoque = (flag: string | null | undefined) => flag?.trim().toUpperCase() === "S";
 
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+
+/** Nível "Geral" (ou vazio) do grupo de produtos: não aparece no cardápio. */
+export const nivelGeral = (nome: string | null | undefined) => !nome?.trim() || semAcento(nome) === "GERAL";
+
+/** Níveis do grupo do produto, do mais alto ao mais baixo, sem os "Geral". Vazio = os 4 são "Geral". */
+export function gruposDaLinha(l: Pick<LinhaViewProdutos, "MasterGrupo" | "MasterSubGrupo" | "Grupo" | "SubGrupo">): string[] {
+  return [l.MasterGrupo, l.MasterSubGrupo, l.Grupo, l.SubGrupo].filter((n): n is string => !nivelGeral(n)).map((n) => n.trim());
+}
+
 /**
  * Bebidas vão para o bar; o resto para a cozinha. Provisório: o FAST define a produção
- * pelo CaminhoImpressao, e falta a Insertsoft dizer como mapear isso para os setores.
+ * pela impressora do subgrupo (CaminhoImpressao); as praças por impressora ainda vão ser feitas.
  */
-function setorDoGrupo(grupo: string): Sector {
-  return /BEBIDA/i.test(grupo) ? "bar" : "cozinha";
+function setorDosGrupos(grupos: string[]): Sector {
+  return grupos.some((g) => /BEBIDA/i.test(g)) ? "bar" : "cozinha";
 }
 
 export function produtoDaLinha(l: LinhaViewProdutos): Product {
+  const grupos = gruposDaLinha(l);
   return {
     id: l.D9_CODIGO.trim(),
     name: l.D9_DESCRICAO.trim(),
     price: l.ValorVenda ?? 0,
-    // SubGrupo (CERVEJAS, REFEICAO...) é o que mais se parece com as categorias de um cardápio.
-    category: l.SubGrupo.trim() || l.Grupo.trim() || "OUTROS",
-    sector: setorDoGrupo(l.Grupo),
+    // Nível mais baixo que não é "Geral" (CERVEJAS, REFEICAO...): a categoria do autoatendimento.
+    category: grupos.at(-1) ?? "OUTROS",
+    grupos,
+    sector: setorDosGrupos(grupos),
     ...(controlaEstoque(l.D9_CONTROLAR_ESTOQUE) ? { estoque: l.Qtde ?? 0 } : {}),
   };
 }
@@ -87,7 +102,10 @@ export function faltaDeEstoque(itens: { productId: string; qty: number }[], prod
 }
 
 export function montarCardapio(linhas: LinhaViewProdutos[]): Cardapio {
-  const produtos = linhas.filter((l) => l.D9_CODIGO?.trim() && l.D9_DESCRICAO?.trim()).map(produtoDaLinha);
+  // Produto com os 4 níveis do grupo em "Geral" não aparece no FastMobile.
+  const produtos = linhas
+    .filter((l) => l.D9_CODIGO?.trim() && l.D9_DESCRICAO?.trim() && gruposDaLinha(l).length > 0)
+    .map(produtoDaLinha);
   const categorias = [...new Set(produtos.map((p) => p.category))];
   return { produtos, categorias };
 }

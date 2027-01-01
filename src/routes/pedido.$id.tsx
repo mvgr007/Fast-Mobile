@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Lock, Minus, Music, Plus, Search, Send, Receipt, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, FolderOpen, Lock, Minus, Music, Plus, Search, Send, Receipt, X } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useStore, lineTotal, contaItens } from "@/lib/store";
@@ -8,6 +8,7 @@ import type { Servico } from "@/lib/salao-tipos";
 import type { Termos } from "@/lib/termo";
 import { novoPedidoId, useAcoesSalao, useCardapio, useSalao, useServicos } from "@/lib/salao";
 import { useTermo } from "@/lib/use-termo";
+import { nivelDoCardapio, nomeDoGrupo } from "@/lib/grupos";
 import { brl, type Product } from "@/lib/mock";
 
 export const Route = createFileRoute("/pedido/$id")({
@@ -35,22 +36,24 @@ function Pedido() {
   const { enviarPedido, enviando, pedirConta, lancarServico, lancandoServico } = useAcoesSalao();
   // Mesmo id em novas tentativas do mesmo carrinho: o servidor ignora o reenvio.
   const pedidoId = useRef(novoPedidoId());
-  // "Serviços" fica junto das categorias do cardápio, mas lista o cadastro de serviços.
-  const { produtos, categorias, carregando: carregandoCardapio, erro: erroCardapio } = useCardapio();
-  // Sem escolha (ou categoria que saiu do cardápio): abre na primeira.
-  const [catEscolhida, setCat] = useState<string | null>(null);
-  const cat = catEscolhida && (catEscolhida === ABA_SERVICOS || categorias.includes(catEscolhida)) ? catEscolhida : (categorias[0] ?? ABA_SERVICOS);
+  const { produtos, carregando: carregandoCardapio, erro: erroCardapio } = useCardapio();
+  // Grupo de produtos do FAST, um nível por vez: [] = nível mais alto. "Serviços" fica junto dos
+  // grupos do primeiro nível, mas lista o cadastro de serviços.
+  const [caminho, setCaminho] = useState<string[]>([]);
   const [q, setQ] = useState("");
-  const abaServicos = cat === ABA_SERVICOS && !q;
+  const abaServicos = caminho[0] === ABA_SERVICOS && !q;
+  const nivel = useMemo(() => nivelDoCardapio(produtos, abaServicos ? [] : caminho), [produtos, caminho, abaServicos]);
   const { servicos, carregando: carregandoServicos, erro: erroServicos } = useServicos(abaServicos);
   const [servico, setServico] = useState<Servico | null>(null);
   const [picking, setPicking] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
+  // Busca procura em todo o cardápio; sem busca, só os produtos do grupo aberto.
   const list = useMemo(
-    () => produtos.filter((p) => (q ? p.name.toLowerCase().includes(q.toLowerCase()) : p.category === cat)),
-    [produtos, cat, q],
+    () => (q ? produtos.filter((p) => p.name.toLowerCase().includes(q.toLowerCase())) : nivel.produtos),
+    [produtos, nivel, q],
   );
+  const trilha = abaServicos ? [ABA_SERVICOS] : nivel.caminho;
   const consumed = contaItens({ tickets, servicos: lancados }, id);
   const cartTotal = cart.reduce((a, i) => a + lineTotal(i), 0);
   const cartQty = cart.reduce((a, i) => a + i.qty, 0);
@@ -136,12 +139,38 @@ function Pedido() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar produto..."
               className="h-12 w-full rounded-xl border border-border bg-card pl-10 pr-3 outline-none focus:border-primary" />
           </div>
-          {!q && (
-            <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {[...categorias, ABA_SERVICOS].map((c) => (
-                <button key={c} onClick={() => setCat(c)}
-                  className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium ${cat === c ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}>{c}</button>
+          {!q && trilha.length > 0 && (
+            <nav className="mb-4 flex flex-wrap items-center gap-1 text-sm" aria-label="Grupos do cardápio">
+              <button onClick={() => setCaminho([])} className="rounded-lg px-2 py-1 font-medium text-primary hover:bg-secondary">Cardápio</button>
+              {trilha.map((g, i) => (
+                <span key={`${i}-${g}`} className="flex items-center gap-1">
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  {i === trilha.length - 1
+                    ? <span className="px-2 py-1 font-semibold">{g === ABA_SERVICOS ? g : nomeDoGrupo(g)}</span>
+                    : <button onClick={() => setCaminho(trilha.slice(0, i + 1))} className="rounded-lg px-2 py-1 font-medium text-primary hover:bg-secondary">{nomeDoGrupo(g)}</button>}
+                </span>
               ))}
+            </nav>
+          )}
+          {!q && !abaServicos && (nivel.subgrupos.length > 0 || nivel.caminho.length === 0) && (
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {nivel.subgrupos.map((g) => (
+                <button key={g.nome} onClick={() => setCaminho([...nivel.caminho, g.nome])}
+                  className="flex min-h-24 flex-col justify-between rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary active:scale-[0.98]">
+                  <FolderOpen className="h-6 w-6 text-primary" />
+                  <span>
+                    <span className="block font-display text-base font-semibold leading-tight">{nomeDoGrupo(g.nome)}</span>
+                    <span className="text-xs text-muted-foreground">{g.qtd} {g.qtd === 1 ? "produto" : "produtos"}</span>
+                  </span>
+                </button>
+              ))}
+              {nivel.caminho.length === 0 && (
+                <button onClick={() => setCaminho([ABA_SERVICOS])}
+                  className="flex min-h-24 flex-col justify-between rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary active:scale-[0.98]">
+                  <Music className="h-6 w-6 text-primary" />
+                  <span className="block font-display text-base font-semibold leading-tight">{ABA_SERVICOS}</span>
+                </button>
+              )}
             </div>
           )}
           {abaServicos ? (

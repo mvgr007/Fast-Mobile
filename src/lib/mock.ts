@@ -15,6 +15,11 @@ export type Product = {
   addons?: { name: string; price: number }[];
   /** Só quando o FAST controla o estoque do produto (D9_CONTROLAR_ESTOQUE = "S"): a quantidade em estoque. */
   estoque?: number | undefined;
+  /**
+   * Grupo de produtos do FAST, do nível mais alto ao mais baixo, sem os níveis "Geral"
+   * (ex.: ["BEBIDAS", "ALCOÓLICAS", "CERVEJAS"]). Sem isso (demonstração), vale só `category`.
+   */
+  grupos?: string[] | undefined;
 };
 
 /** Garçons do modo demonstração. No modo FAST, usuário e senha vêm do cadastro do FAST. */

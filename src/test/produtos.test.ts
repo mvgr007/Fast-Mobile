@@ -13,9 +13,25 @@ describe("cardápio da ViewProdutos", () => {
       linha("7891149010400", "CERVEJA BRAHMA", "BEBIDAS", "CERVEJAS", null),
     ]);
     expect(c.categorias).toEqual(["CERVEJAS", "REFEICAO"]);
-    expect(c.produtos[0]).toEqual({ id: "1", name: "CERVEJA SKOL", price: 1.13, category: "CERVEJAS", sector: "bar" });
+    expect(c.produtos[0]).toEqual({ id: "1", name: "CERVEJA SKOL", price: 1.13, category: "CERVEJAS", grupos: ["BEBIDAS", "CERVEJAS"], sector: "bar" });
     expect(c.produtos[1]).toMatchObject({ sector: "cozinha", category: "REFEICAO" });
     expect(c.produtos[2]).toMatchObject({ id: "7891149010400", price: 0 });
+  });
+
+  it("grupo de produtos em até 4 níveis, pulando os \"Geral\"; os 4 em \"Geral\" não aparecem", () => {
+    const l = (codigo: string, m: string, ms: string, g: string, sg: string) =>
+      ({ ...linha(codigo, `PRODUTO ${codigo}`, g, sg, 1), MasterGrupo: m, MasterSubGrupo: ms });
+    const { produtos } = montarCardapio([
+      l("1", "GERAL", "BEBIDAS", "ALCOÓLICAS", "CERVEJAS"),
+      l("2", "GERAL", "GERAL", "ALIMENTOS", "LANCHES"),
+      l("3", "Geral", "GERAL", "geral", " GERAL "),
+      l("4", "RESTAURANTE", "GERAL", "PRATOS", "MASSAS"),
+    ]);
+    expect(produtos.map((p) => [p.id, p.grupos, p.category, p.sector])).toEqual([
+      ["1", ["BEBIDAS", "ALCOÓLICAS", "CERVEJAS"], "CERVEJAS", "bar"],
+      ["2", ["ALIMENTOS", "LANCHES"], "LANCHES", "cozinha"],
+      ["4", ["RESTAURANTE", "PRATOS", "MASSAS"], "MASSAS", "cozinha"],
+    ]);
   });
 
   it("ignora linhas sem código ou sem descrição", () => {
